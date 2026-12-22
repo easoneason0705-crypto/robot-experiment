@@ -1,0 +1,597 @@
+{
+  "protocol": "fixed trained seed-42 models; independent evaluation RNG seeds, no retraining",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    42
+  ],
+  "episodes_per_seed": 2500,
+  "horizon": 100,
+  "std_ddof": 1,
+  "results": {
+    "deterministic": {
+      "q_learning": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 1,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 2,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 3,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 42,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "mean_success_steps": {
+            "mean": 6.0,
+            "std": 0.0
+          },
+          "mean_return": {
+            "mean": 1.0,
+            "std": 0.0
+          }
+        }
+      },
+      "sarsa": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 1,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 2,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 3,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 42,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "mean_success_steps": {
+            "mean": 6.0,
+            "std": 0.0
+          },
+          "mean_return": {
+            "mean": 1.0,
+            "std": 0.0
+          }
+        }
+      },
+      "expected_sarsa": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 1,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 2,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 3,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 42,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "mean_success_steps": {
+            "mean": 6.0,
+            "std": 0.0
+          },
+          "mean_return": {
+            "mean": 1.0,
+            "std": 0.0
+          }
+        }
+      },
+      "value_iteration": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 1,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 2,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 3,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          },
+          {
+            "seed": 42,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 1.0
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "mean_success_steps": {
+            "mean": 6.0,
+            "std": 0.0
+          },
+          "mean_return": {
+            "mean": 1.0,
+            "std": 0.0
+          }
+        }
+      }
+    },
+    "stochastic": {
+      "q_learning": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 0.728,
+            "mean_success_steps": 38.54615384615385,
+            "mean_return": 0.728
+          },
+          {
+            "seed": 1,
+            "success_rate": 0.7428,
+            "mean_success_steps": 38.89553042541734,
+            "mean_return": 0.7428
+          },
+          {
+            "seed": 2,
+            "success_rate": 0.75,
+            "mean_success_steps": 38.656,
+            "mean_return": 0.75
+          },
+          {
+            "seed": 3,
+            "success_rate": 0.728,
+            "mean_success_steps": 38.91923076923077,
+            "mean_return": 0.728
+          },
+          {
+            "seed": 42,
+            "success_rate": 0.7396,
+            "mean_success_steps": 38.23093564088697,
+            "mean_return": 0.7396
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 0.7376800000000001,
+            "std": 0.009605831562129344
+          },
+          "mean_success_steps": {
+            "mean": 38.649570136337786,
+            "std": 0.2824908997383045
+          },
+          "mean_return": {
+            "mean": 0.7376800000000001,
+            "std": 0.009605831562129344
+          }
+        }
+      },
+      "sarsa": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 0.73,
+            "mean_success_steps": 37.86520547945206,
+            "mean_return": 0.73
+          },
+          {
+            "seed": 1,
+            "success_rate": 0.7284,
+            "mean_success_steps": 36.68698517298188,
+            "mean_return": 0.7284
+          },
+          {
+            "seed": 2,
+            "success_rate": 0.744,
+            "mean_success_steps": 37.55268817204301,
+            "mean_return": 0.744
+          },
+          {
+            "seed": 3,
+            "success_rate": 0.732,
+            "mean_success_steps": 37.30601092896175,
+            "mean_return": 0.732
+          },
+          {
+            "seed": 42,
+            "success_rate": 0.7184,
+            "mean_success_steps": 38.01559020044544,
+            "mean_return": 0.7184
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 0.73056,
+            "std": 0.009159039250925814
+          },
+          "mean_success_steps": {
+            "mean": 37.48529599077683,
+            "std": 0.524291943884279
+          },
+          "mean_return": {
+            "mean": 0.73056,
+            "std": 0.009159039250925814
+          }
+        }
+      },
+      "expected_sarsa": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 0.7232,
+            "mean_success_steps": 38.17367256637168,
+            "mean_return": 0.7232
+          },
+          {
+            "seed": 1,
+            "success_rate": 0.7404,
+            "mean_success_steps": 37.86547811993517,
+            "mean_return": 0.7404
+          },
+          {
+            "seed": 2,
+            "success_rate": 0.7324,
+            "mean_success_steps": 37.03276897870016,
+            "mean_return": 0.7324
+          },
+          {
+            "seed": 3,
+            "success_rate": 0.7376,
+            "mean_success_steps": 38.52874186550976,
+            "mean_return": 0.7376
+          },
+          {
+            "seed": 42,
+            "success_rate": 0.7292,
+            "mean_success_steps": 36.98628634119583,
+            "mean_return": 0.7292
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 0.7325600000000001,
+            "std": 0.006815276956954879
+          },
+          "mean_success_steps": {
+            "mean": 37.71738957434252,
+            "std": 0.6876834707967752
+          },
+          "mean_return": {
+            "mean": 0.7325600000000001,
+            "std": 0.006815276956954879
+          }
+        }
+      },
+      "value_iteration": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 0.7196,
+            "mean_success_steps": 38.621456364647024,
+            "mean_return": 0.7196
+          },
+          {
+            "seed": 1,
+            "success_rate": 0.7324,
+            "mean_success_steps": 39.0606226105953,
+            "mean_return": 0.7324
+          },
+          {
+            "seed": 2,
+            "success_rate": 0.7292,
+            "mean_success_steps": 38.41963795940757,
+            "mean_return": 0.7292
+          },
+          {
+            "seed": 3,
+            "success_rate": 0.7232,
+            "mean_success_steps": 38.6891592920354,
+            "mean_return": 0.7232
+          },
+          {
+            "seed": 42,
+            "success_rate": 0.7336,
+            "mean_success_steps": 38.0092693565976,
+            "mean_return": 0.7336
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 0.7276,
+            "std": 0.0060199667773169815
+          },
+          "mean_success_steps": {
+            "mean": 38.56002911665657,
+            "std": 0.38538543871582814
+          },
+          "mean_return": {
+            "mean": 0.7276,
+            "std": 0.0060199667773169815
+          }
+        }
+      }
+    },
+    "weighted": {
+      "q_learning": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 1,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 2,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 3,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 42,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "mean_success_steps": {
+            "mean": 6.0,
+            "std": 0.0
+          },
+          "mean_return": {
+            "mean": 0.9399999999999997,
+            "std": 1.2412670766236366e-16
+          }
+        }
+      },
+      "sarsa": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 1,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 2,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 3,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 42,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "mean_success_steps": {
+            "mean": 6.0,
+            "std": 0.0
+          },
+          "mean_return": {
+            "mean": 0.9399999999999997,
+            "std": 1.2412670766236366e-16
+          }
+        }
+      },
+      "expected_sarsa": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 1,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 2,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 3,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 42,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "mean_success_steps": {
+            "mean": 6.0,
+            "std": 0.0
+          },
+          "mean_return": {
+            "mean": 0.9399999999999997,
+            "std": 1.2412670766236366e-16
+          }
+        }
+      },
+      "value_iteration": {
+        "runs": [
+          {
+            "seed": 0,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 1,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 2,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 3,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          },
+          {
+            "seed": 42,
+            "success_rate": 1.0,
+            "mean_success_steps": 6.0,
+            "mean_return": 0.9399999999999996
+          }
+        ],
+        "aggregate": {
+          "success_rate": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "mean_success_steps": {
+            "mean": 6.0,
+            "std": 0.0
+          },
+          "mean_return": {
+            "mean": 0.9399999999999997,
+            "std": 1.2412670766236366e-16
+          }
+        }
+      }
+    }
+  }
+}

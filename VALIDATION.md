@@ -35,3 +35,7 @@ python -m compileall -q sdk envs agents drone viz scripts
 SerialDroneController已打通真实SerialThread和CommandConstructor初始化，默认起飞80cm、单格50cm、速度30cm/s；按vision_mode(3)、speed、takeoff、稳定、移动、视觉读取、land、shutdown执行。移除原空方法拦截。视觉读取仅由调用者在移动稳定后执行，避免重复读取将AprilTag来源覆盖为Trajectory。
 
 迁移后单元测试覆盖完整二进制帧、可选构造参数、真实串口线程与构造器衔接、正常降落与异常/Ctrl+C清理；实机硬件未连接，不能把Mock串口通过视为实飞验收。
+
+## Phase 2 统计与报告
+
+固定seed=42已训练Q表，采用[0,1,2,3,42]五组独立评估种子，每组2500轮、100步，统计样本标准差ddof=1；这不是五次独立重训。结果保存于 artifacts/metrics/multi_seed_summary.json。完整报告位于report/实验报告.md与report/实验报告.docx，Word含14张内嵌图片、9张原生表格（含2个实机截图框），已由python-docx重新读取并用Microsoft Word导出XPS逐页检查。7项单元测试通过；实机记录保持待填。

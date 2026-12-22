@@ -40,3 +40,7 @@ tags.json格式为`{"0":0,"1":1,"15":15}`，须人工逐格读取实际tag_id并
 sdk为四个课程源文件，修正包导入、添加vision_mode并修复线程共享退出队列；envs为统一环境与边界采样；agents含四算法；drone含抽象、mock及串口控制器；viz为交互和无头轨迹图；scripts为训练与执行；tests为协议/边界/定位验证。artifacts/models保留Q表，metrics/summary.json为结构化指标，figures含高清图和GIF。无PyTorch，未添加可选Double DQN。
 
 GUI演示去掉`--headless`。模型、图表和指标均可重新生成，根目录运行脚本时输出路径固定在仓库。真实控制不依赖Gym环境移动，mock同样使用单次采样器以确保可解释的意图/实际动作。
+
+## 完整实验报告
+
+报告位于 report/实验报告.md 与 report/实验报告.docx。五种子为固定训练策略的独立环境评估，非五次重训。依次运行 python scripts/evaluate_multi_seed.py、python scripts/build_report_markdown.py、python scripts/build_report_docx.py 可更新统计表和双版本报告。实机截图及实测表待实验室填写。
