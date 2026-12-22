@@ -24,8 +24,6 @@ class CoreTests(unittest.TestCase):
   self.assertEqual(c.get_position(),(10,'AprilTag'));self.assertEqual(c.get_position(),(10,'Trajectory'))
   c.state=11;v=SimpleNamespace(flag=0,tag_id=7);self.assertEqual(c.get_position(),(11,'Trajectory'))
   v=SimpleNamespace(flag=16,tag_id=99);self.assertEqual(c.get_position(),(11,'Trajectory'))
- def test_real_guard(self):
-  with self.assertRaises(RuntimeError):SerialDroneController().connect()
  def test_transition_model(self):
   for mode in ('deterministic','stochastic','weighted'):
    e=FrozenLakeEnv(mode)

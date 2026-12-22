@@ -2,7 +2,7 @@
 
 环境：Windows / Anaconda base Python 3.12.7；NumPy 1.26.4、Matplotlib 3.9.2、Gymnasium 1.4.0、pyserial 3.5、Pillow 10.4.0。未安装 PyTorch，未实现可选 Double DQN。
 
-根目录：`D:\机器人实验\drone-frozenlake-rl`。核心目录：sdk、envs、agents、drone、viz、scripts、tests、artifacts。README.md 包含复现及实机标定说明。
+根目录：`D:\机器人实验\无人机大作业`。核心目录：sdk、envs、agents、drone、viz、scripts、tests、artifacts。README.md 包含复现及实机标定说明。
 
 | 算法 | Deterministic 成功率/成功步数 | Stochastic 成功率/成功步数 | Weighted 成功率/成功步数 |
 |---|---|---|---|
@@ -24,6 +24,14 @@ python -m unittest discover -s tests -v
 python -m compileall -q sdk envs agents drone viz scripts
 ```
 
-训练输出12份Q表、18张训练/成功率/策略价值PNG及summary.json。两份GIF和对应PNG正常生成；确定性演示6步到达15，随机演示14步到达15。5项单元测试通过（视觉报文、边界、双模定位、实机起飞前保护、转移概率）。
+训练输出12份Q表、18张训练/成功率/策略价值PNG及summary.json。两份GIF和对应PNG正常生成；确定性演示6步到达15，随机演示14步到达15。Phase 1.5 更新后共7项单元测试通过（视觉与运动报文、边界、双模定位、转移概率、真实串口初始化及异常清理）。
 
-SDK实际方法名：`takeoff(high)`、`land()` 已构造报文；`forward(distance)`、`back(distance)`、`left(distance)`、`right(distance)`、`move(direction,distance)`、`speed(speed)` 原文件均为空TODO。新增 `vision_mode(mode)`；定位 `st.thead_local_read.rdp.get_vision()`；退出 `st.shutdown()`。没有擅自猜测运动协议。实机模式明确在打开串口前报错，故**实机能力尚未完成、未连接无人机验收**；需要完整运动SDK或官方协议后续补齐。现有说明文档.pdf只含定位/打滑示例，未发现派单所称第十六周-说明文档.pdf，视觉模式按派单给定代码实现。
+## Phase 1.5 更新
+
+工程已迁移至当前根目录；原始code、PDF、PPTX及MP4保留并由.gitignore排除。补充第十六周-说明文档.pdf已复制并校验SHA256一致。
+
+已合入用户提供的完整版CommandConstructor，保留双兼容导入和可选q_write构造参数，新增vision_mode通过_command_lock保护生成报文。实机方法为takeoff(high)、speed(speed)、forward(distance)、back(distance)、left(distance)、right(distance)、land()；get_vision和shutdown接口保持兼容。运动指令基于提供的SDK，未猜测协议；read_setting延续完整版SDK的NotImplementedError限制。
+
+SerialDroneController已打通真实SerialThread和CommandConstructor初始化，默认起飞80cm、单格50cm、速度30cm/s；按vision_mode(3)、speed、takeoff、稳定、移动、视觉读取、land、shutdown执行。移除原空方法拦截。视觉读取仅由调用者在移动稳定后执行，避免重复读取将AprilTag来源覆盖为Trajectory。
+
+迁移后单元测试覆盖完整二进制帧、可选构造参数、真实串口线程与构造器衔接、正常降落与异常/Ctrl+C清理；实机硬件未连接，不能把Mock串口通过视为实飞验收。
