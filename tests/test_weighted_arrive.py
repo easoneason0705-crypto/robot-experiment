@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from contextlib import redirect_stdout
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import matplotlib
 matplotlib.use('Agg')
@@ -16,6 +16,7 @@ import numpy as np
 
 from drone.controller import FlightAbort, SerialDroneController
 from drone.location_calibration import LocationCalibration
+from drone.simulated_serial import SimulatedSerial
 from envs.frozen_lake_env import FrozenLakeEnv, WEIGHTED_CELL_COSTS
 from scripts.calibrate_loc import main as calibrate, sample_position
 from scripts.run_flight import main as fly
@@ -85,8 +86,7 @@ class ArriveTests(unittest.TestCase):
         self.addCleanup(clock_patch.stop)
         self.calibration = LocationCalibration.fit(LOCAL, GLOBAL)
         self.controller = SerialDroneController(calibration=self.calibration, control_mode='arrive',
-                                                step_x_cm=45, step_y_cm=60, min_battery_v=3.5,
-                                                arrive_timeout_sec=.55)
+                                                step_x_cm=45, step_y_cm=60, min_battery_v=3.5)
         self.command = Mock()
         self.loc = (10, -20, 5)
         self.vol = 4.2
@@ -122,18 +122,68 @@ class ArriveTests(unittest.TestCase):
         self.controller.takeoff()
         issued = []
 
-        def move(x, y, z):
+        def move(distance):
             issued.append(self.controller.state)
-            self.update_location((x + 4, y, z))
+            self.update_location((10 - distance + 4, -20, 85))
 
-        self.command.arrive.side_effect = move
+        self.command.forward.side_effect = move
         self.controller.move_grid(1)
-        self.command.arrive.assert_called_once_with(-50, -20, 85)
+        self.command.forward.assert_called_once_with(60)
+        self.command.arrive.assert_not_called()
         self.assertEqual(issued, [0])
         self.assertEqual(self.controller.get_position(), (4, 'Global XYZ'))
-        self.command.arrive.reset_mock()
+        self.command.reset_mock()
         self.controller.move_grid(0)
-        self.command.arrive.assert_not_called()
+        self.assertEqual(self.command.mock_calls, [])
+
+    def test_short_first_move_is_corrected_using_global_feedback(self):
+        self.controller.takeoff()
+
+        def forward(distance):
+            self.assertEqual(self.controller.state, 0)
+            travelled = distance - 9 if self.command.forward.call_count == 1 else distance
+            self.update_location((self.loc[0] - travelled, -20, 85))
+
+        self.command.forward.side_effect = forward
+        self.controller.move_grid(1)
+        self.assertEqual(self.command.forward.call_args_list, [call(60), call(10)])
+        self.assertEqual(self.controller.state, 4)
+
+    def test_correction_distance_respects_axis_limit_and_boundary_clearance(self):
+        self.assertEqual(self.controller._arrive_move((0, 0, 80), (90, 0, 80)), ('right', 55))
+        self.assertEqual(self.controller._arrive_move((0, 0, 80), (0, 120, 80)), ('forward', 70))
+        # At 151 cm on the X axis there are only 6.5 cm before the boundary.
+        self.assertIsNone(self.controller._arrive_move((151, 0, 80), (157, 0, 80)))
+        self.assertEqual(self.controller._arrive_move((0, 0, 66), (0, 0, 90)), ('up', 16))
+
+    def test_altitude_and_cross_axis_error_are_corrected_from_fresh_positions(self):
+        self.controller.takeoff()
+        self.command.right.side_effect = lambda distance: self.update_location((10, -20 + distance, 98))
+        self.command.down.side_effect = lambda distance: self.update_location((self.loc[0] - 11, 25, 98 - distance))
+        self.command.back.side_effect = lambda distance: self.update_location((self.loc[0] + distance, 25, 85))
+
+        self.controller.move_grid(2)
+
+        self.assertEqual(self.command.mock_calls[-3:], [call.right(45), call.down(13), call.back(11)])
+        self.assertEqual(self.controller.state, 1)
+
+    def test_optional_yaw_correction_runs_after_waypoint_confirmation(self):
+        self.controller.takeoff()
+        self.controller.yaw_correct = True
+
+        def forward(distance):
+            self.update_location((10 - distance, -20, 85))
+            self.parser.get_fh0c_base.side_effect = lambda: SimpleNamespace(
+                loc=self.loc, vol=self.vol, received_at=self.now, imu=(0, 0, 10)
+            )
+
+        def rotate(degrees):
+            self.assertEqual(self.controller.state, 4)
+
+        self.command.forward.side_effect = forward
+        self.command.rotate.side_effect = rotate
+        self.controller.move_grid(1)
+        self.command.rotate.assert_called_once_with(-10)
 
     def test_takeoff_waits_for_new_frame_after_preflight_frame_expires(self):
         ground_frame = self.frame()
@@ -154,12 +204,16 @@ class ArriveTests(unittest.TestCase):
 
     def test_arrival_recovers_after_1_2_second_telemetry_gap(self):
         self.controller.takeoff()
-        self.controller.arrive_timeout_sec = 2.
+        self.controller.arrive_timeout_sec = 5.
         cached = self.frame()
-        self.parser.get_fh0c_base.side_effect = (
-            lambda: cached if self.now < cached.received_at + 1.2 else self.frame()
-        )
-        self.command.arrive.side_effect = lambda *target: self.update_location(target)
+
+        def forward(distance):
+            self.update_location((10 - distance, -20, 85))
+            self.parser.get_fh0c_base.side_effect = (
+                lambda: cached if self.now < cached.received_at + 1.2 else self.frame()
+            )
+
+        self.command.forward.side_effect = forward
 
         self.controller.move_grid(1)
 
@@ -176,13 +230,13 @@ class ArriveTests(unittest.TestCase):
             lambda: cached if self.now < resumes_at else self.frame()
         )
 
-        def arrive(*target):
+        def forward(distance):
             self.assertGreaterEqual(self.now, resumes_at)
-            self.update_location(target)
+            self.update_location((10 - distance, -20, 85))
 
-        self.command.arrive.side_effect = arrive
+        self.command.forward.side_effect = forward
         self.controller.move_grid(1)
-        self.command.arrive.assert_called_once_with(-50, -20, 85)
+        self.command.forward.assert_called_once_with(60)
         self.assertEqual(self.controller.state, 4)
         self.command.land.assert_not_called()
 
@@ -221,30 +275,63 @@ class ArriveTests(unittest.TestCase):
 
     def test_timeout_lands_and_does_not_claim_arrival(self):
         self.controller.takeoff()
+        self.controller.arrive_timeout_sec = .55
         with self.assertRaisesRegex(FlightAbort, 'arrival timeout'):
             self.controller.move_grid(1)
+        self.command.forward.assert_called_once_with(60)
         self.command.land.assert_called_once()
         self.assertFalse(self.controller.airborne)
         self.assertEqual(self.controller.state, 0)
 
     def test_one_cached_target_frame_does_not_confirm_arrival(self):
         self.controller.takeoff()
-        start = self.now
+        self.controller.arrive_timeout_sec = 3.5
+        before_move = self.frame()
+        cached_target = None
 
         def read():
-            if self.now <= start:
+            nonlocal cached_target
+            if not self.command.forward.called:
                 return self.frame()
-            return target_frame
+            if self.now < started + 2.8:
+                return before_move
+            if cached_target is None:
+                cached_target = self.frame()
+            return cached_target
 
-        target_frame = SimpleNamespace(loc=(-50, -20, 85), vol=4.2, received_at=start + .05)
+        started = self.now
+        self.command.forward.side_effect = lambda distance: self.update_location((10 - distance, -20, 85))
         self.parser.get_fh0c_base.side_effect = read
         with self.assertRaisesRegex(FlightAbort, 'arrival timeout'):
             self.controller.move_grid(1)
+        self.assertEqual(self.controller.state, 0)
         self.command.land.assert_called_once()
+
+    def test_correction_budget_lands_even_when_telemetry_stays_fresh(self):
+        self.controller.takeoff()
+        self.controller.arrive_timeout_sec = 30
+
+        with self.assertRaisesRegex(FlightAbort, 'did not converge after 4 moves'):
+            self.controller.move_grid(1)
+
+        self.assertEqual(self.command.forward.call_args_list, [call(60)] * 4)
+        self.command.land.assert_called_once()
+        self.assertEqual(self.controller.state, 0)
+
+    def test_drift_before_step_lands_without_issuing_a_move(self):
+        self.controller.takeoff()
+        self.update_location((-2, -20, 85))
+        self.command.reset_mock()
+
+        with self.assertRaisesRegex(FlightAbort, 'drifted from the last confirmed waypoint'):
+            self.controller.move_grid(1)
+
+        self.assertEqual(self.command.mock_calls, [call.land()])
+        self.assertEqual(self.controller.state, 0)
 
     def test_out_of_bounds_reports_and_lands(self):
         self.controller.takeoff()
-        self.command.arrive.side_effect = lambda *_: self.update_location((100, -20, 85))
+        self.command.forward.side_effect = lambda _: self.update_location((100, -20, 85))
         with self.assertRaisesRegex(FlightAbort, 'out of bounds'):
             self.controller.move_grid(1)
         self.command.land.assert_called_once()
@@ -279,7 +366,7 @@ class ArriveTests(unittest.TestCase):
 
     def test_low_battery_while_waiting_for_arrival_lands(self):
         self.controller.takeoff()
-        self.command.arrive.side_effect = lambda *_: setattr(self, 'vol', 3.4)
+        self.command.forward.side_effect = lambda _: setattr(self, 'vol', 3.4)
         with self.assertRaisesRegex(FlightAbort, 'low battery'):
             self.controller.move_grid(1)
         self.command.land.assert_called_once()
@@ -298,6 +385,31 @@ class ArriveTests(unittest.TestCase):
 
 
 class WeightedFlightTests(unittest.TestCase):
+    def test_simulated_serial_moves_along_rotated_axes_once_per_command(self):
+        calibration = LocationCalibration.fit(LOCAL, GLOBAL)
+        port = SimulatedSerial(calibration.translation, movement_rotation=calibration.rotation)
+        queue = Queue()
+        command = CommandConstructor(queue)
+        parser = ReadDataParser(Queue())
+
+        cases = (
+            (command.takeoff, 80, (10, -20, 85)),
+            (command.right, 45, (10, 25, 85)),
+            (command.forward, 60, (-50, 25, 85)),
+            (command.up, 10, (-50, 25, 95)),
+            (command.down, 10, (-50, 25, 85)),
+            (command.back, 60, (10, 25, 85)),
+            (command.left, 45, (10, -20, 85)),
+        )
+        for move, distance, expected in cases:
+            with self.subTest(move=move.__name__):
+                move(distance)
+                _, data = queue.get_nowait()
+                port.write(data)
+                port.write(data)
+                parser.push(port.read(65535))
+                self.assertEqual(parser.get_fh0c_base().loc, expected)
+
     def test_weighted_render_shows_total_and_color_matches_weight(self):
         viewer = RealtimeViz(headless=True, weighted_costs=WEIGHTED_CELL_COSTS)
         self.addCleanup(plt.close, viewer.fig)
@@ -313,20 +425,26 @@ class WeightedFlightTests(unittest.TestCase):
         self.assertAlmostEqual(env.P[9][2][0][2], -.09)
 
     def test_calibrate_and_mock_weighted_arrive_full_serial_chain(self):
-        with TemporaryDirectory() as temp, redirect_stdout(io.StringIO()) as stdout:
+        with TemporaryDirectory() as temp:
             calibration = Path(temp) / 'location.json'
-            snapshot = Path(temp) / 'weighted.png'
             args = ['--output', str(calibration)]
             for local, global_ in zip(LOCAL, GLOBAL):
                 args.extend(['--local-point', *map(str, local), '--global-point', *map(str, global_)])
-            calibrate(args)
-            result = fly(['--backend', 'mock', '--mode', 'weighted', '--control-mode', 'arrive',
-                          '--location-calibration', str(calibration), '--headless', '--save-gif', str(snapshot),
-                          '--settle-sec', '1'])
-            self.assertEqual(result, 0)
-            self.assertTrue(snapshot.is_file())
-            output = stdout.getvalue()
-            self.assertIn('Final state: 15 steps: 6', output)
-            self.assertIn('Cumulative cost: 0.06', output)
-            self.assertIn('00 09', output)
-            self.assertIn('00 fe', output)
+            with redirect_stdout(io.StringIO()):
+                calibrate(args)
+            for size, steps in ((4, 6), (8, 14)):
+                with self.subTest(size=size), redirect_stdout(io.StringIO()) as stdout:
+                    snapshot = Path(temp) / f'{size}x{size}_weighted.png'
+                    result = fly(['--backend', 'mock', '--mode', 'weighted', '--control-mode', 'arrive',
+                                  '--map-size', str(size), '--location-calibration', str(calibration),
+                                  '--headless', '--save-gif', str(snapshot), '--settle-sec', '1',
+                                  '--step-x-cm', '45', '--step-y-cm', '60'])
+                    self.assertEqual(result, 0, stdout.getvalue())
+                    self.assertTrue(snapshot.is_file())
+                    output = stdout.getvalue()
+                    self.assertIn(f'Final state: {size**2 - 1} steps: {steps}', output)
+                    self.assertIn(f'Cumulative cost: {steps / 100:.2f}', output)
+                    self.assertIn('Source: Global XYZ | Status: GOAL', output)
+                    self.assertIn('bb 1d f3 00 05', output)
+                    self.assertNotIn('bb 1d f3 00 09', output)
+                    self.assertIn('bb 1d f3 00 fe', output)

@@ -65,7 +65,7 @@ python scripts/run_flight.py --backend mock --mode weighted --control-mode arriv
 
 1. 量取网格中心距。以起点为 `(0, 0, 0)`，朝地图右侧为 +X、朝前为 +Y、竖直向上为 +Z。以下命令使用 8×8 的 55 cm 列间距和 50 cm 行间距，两条轴的远端参考点分别为 `(385, 0, 0)` 和 `(0, 350, 0)`。若场地间距不同，同时修改参考坐标和飞行步长。
 2. 保持电机停转，按提示把无人机放在三个参考格中心，以同一机身高度静止采样。每点采五帧新位置数据。标定输出刚体变换、残差和正交性误差。用相同的定位配置回到起点，检查电池规格及最低安全整包电压。
-3. 确认空域和遥控接管可用，首次在低速下加 `--max-steps 1` 实测一个航点并降落，再把无人机放回起点跑全程。电压阈值以伏特输入。位置原点、网格或定位配置改变后重新标定。
+3. 将机头朝向网格 +Y，确认空域和遥控接管可用。首次在低速下加 `--max-steps 1`，观察坐标误差和纠偏日志，确认一个航点后降落，再把无人机放回起点跑全程。电压阈值以伏特输入。位置原点、网格或定位配置改变后重新标定。
 
 ```powershell
 python scripts/calibrate_loc.py --port COM9 --local-point 0 0 0 --local-point 385 0 0 --local-point 0 350 0 --output location_calibration.json
@@ -73,9 +73,9 @@ $minBatteryV = Read-Host '输入已核对的最低安全整包电压（V）'
 python scripts/run_flight.py --backend real --port COM9 --map-size 8 --mode weighted --control-mode arrive --location-calibration location_calibration.json --step-x-cm 55 --step-y-cm 50 --takeoff-cm 80 --speed-cms 15 --min-battery-v $minBatteryV
 ```
 
-`arrive` 使用 SDK 的 `0x09` 和小端有符号 16 位 XYZ（cm）。每个航点发送一次目标，串口线程按现有机制重发同一帧，连续三帧新位置均进入三维误差容限后才推进网格状态。默认容限 8 cm，单航点超时 12 s，可用 `--arrive-tolerance-cm`、`--arrive-timeout-sec` 调整。此模式以全局位置确认航点，`--control-mode relative` 仍支持原有 AprilTag 和 IMU 路径。
+`arrive` 使用 `0x05` 分轴移动和 `Fh0cBase.loc` 实时全局坐标闭环。每次移动后按距离和设定速度等待，并留 0.4 s 稳定余量，再用新遥测计算下一次修正。每个航点最多发出 4 次移动（含首次），单次至少 10 cm，水平上限为对应轴格距加 10 cm，垂直上限为 `max(15 cm, 2 × 容限)`，同时受当前位置到飞行边界的余量限制。连续 3 帧的三维全局误差均达标才推进网格状态。默认容限 8 cm，单航点超时 12 s，可用 `--arrive-tolerance-cm`、`--arrive-timeout-sec` 调整。SDK 保留 `CommandConstructor.arrive` 接口；当前固件曾忽略该接口发送的 `0x09`，航点闭环使用 `0x05`。`--control-mode relative` 仍支持原有 AprilTag 和 IMU 路径。
 
-实机 `arrive` 要求提供 `--min-battery-v`。相对控制也可传同一参数启用保护。基础遥测的 `Fh0cBase.vol` 为伏特，等于或低于阈值会阻止起飞，飞行中则发送降落并报告中止。绝对定位越界、航点超时或遥测过期也会中止。当前 `arrive` 控制已通过串口模拟验证，实机响应需在现场确认。
+实机 `arrive` 要求提供 `--min-battery-v`。相对控制也可传同一参数启用保护。基础遥测的 `Fh0cBase.vol` 为伏特，等于或低于阈值会阻止起飞，飞行中则发送降落并报告中止。绝对定位越界、离开上一个确认航点、纠偏次数耗尽、航点超时或遥测断流也会中止并降落。`0x05` 闭环覆盖 4×4 和 8×8 模拟串口测试，COM9 实机收敛待验证。
 
 ## 目录
 

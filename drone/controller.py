@@ -41,6 +41,10 @@ class SerialDroneController(MockDroneController):
  PREFLIGHT_TELEMETRY_WAIT_SEC=3.0
  CONTROL_POLL_INTERVAL=.1
  ARRIVE_CONFIRM_FRAMES=3
+ ARRIVE_MAX_MOVES=4
+ ARRIVE_MIN_MOVE_CM=10
+ ARRIVE_HORIZONTAL_MARGIN_CM=10
+ ARRIVE_SETTLE_MARGIN_SEC=.4
 
  def __init__(self,port='COM5',step_cm=50,settle_sec=3,speed_cms=30,takeoff_cm=80,tag_map=None,speed=None,grid_size=4,
               *,step_x_cm:int|None=None,step_y_cm:int|None=None,yaw_correct:bool=False,
@@ -85,6 +89,11 @@ class SerialDroneController(MockDroneController):
   self.altitude_margin_cm=max(15,2*tolerance)
   if self.takeoff_cm<=self.altitude_margin_cm:
    raise ValueError('takeoff height must exceed the permitted altitude deviation')
+  self.flight_bounds=(
+   (-self.step_x_cm/2,(self.grid_size-.5)*self.step_x_cm),
+   (-self.step_y_cm/2,(self.grid_size-.5)*self.step_y_cm),
+   (self.takeoff_cm-self.altitude_margin_cm,self.takeoff_cm+self.altitude_margin_cm),
+  )
   for state in range(self.grid_size**2):
    row,col=divmod(state,self.grid_size)
    target=self.calibration.to_global((col*self.step_x_cm,row*self.step_y_cm,self.takeoff_cm))
@@ -104,7 +113,7 @@ class SerialDroneController(MockDroneController):
    self.land()
   raise FlightAbort(reason)
 
- def _checked_frame(self,*,preflight=False,arrival_deadline=None):
+ def _checked_frame(self,*,preflight=False,arrival_deadline=None,after=None,check_bounds=False):
   parser=self.st.thead_local_read.rdp
   telemetry_deadline=None
   while True:
@@ -118,7 +127,10 @@ class SerialDroneController(MockDroneController):
      self._abort('invalid battery telemetry')
     if frame.vol<=self.min_battery_v:
      self._abort(f'low battery {frame.vol:.1f} V (limit {self.min_battery_v:g} V)')
-    return frame
+    if check_bounds:
+     self._check_bounds(frame)
+    if after is None or frame.received_at>after:
+     return frame
    if telemetry_deadline is None:
     if preflight:
      telemetry_deadline=now+self.PREFLIGHT_TELEMETRY_WAIT_SEC
@@ -142,25 +154,86 @@ class SerialDroneController(MockDroneController):
    x,y,z=self.calibration.to_local(frame.loc)
   except ValueError:
    self._abort('invalid global position telemetry')
-  lower_z=-self.arrive_tolerance_cm if taking_off else self.takeoff_cm-self.altitude_margin_cm
-  if (not -self.step_x_cm/2<=x<=(self.grid_size-.5)*self.step_x_cm
-      or not -self.step_y_cm/2<=y<=(self.grid_size-.5)*self.step_y_cm
-      or not lower_z<=z<=self.takeoff_cm+self.altitude_margin_cm):
+  (lower_x,upper_x),(lower_y,upper_y),(lower_z,upper_z)=self.flight_bounds
+  if taking_off:
+   lower_z=-self.arrive_tolerance_cm
+  if (not lower_x<=x<=upper_x or not lower_y<=y<=upper_y or not lower_z<=z<=upper_z):
    self._abort(f'out of bounds at local ({x:.1f}, {y:.1f}, {z:.1f}) cm')
 
- def _hold(self,seconds,*,taking_off=False):
+ def _hold(self,seconds,*,taking_off=False,arrival_deadline=None):
   if self.min_battery_v is None:
    time.sleep(seconds)
    return
   deadline=time.monotonic()+seconds
+  if arrival_deadline is not None:
+   deadline=min(deadline,arrival_deadline)
   while True:
-   frame=self._checked_frame()
+   frame=self._checked_frame(arrival_deadline=arrival_deadline)
+   if frame is None:
+    return
    if self.control_mode=='arrive':
     self._check_bounds(frame,taking_off)
    remaining=deadline-time.monotonic()
    if remaining<=0:
     return
    time.sleep(min(remaining,self.CONTROL_POLL_INTERVAL))
+
+ def _arrive_move(self,local,target_local):
+  errors=np.subtract(target_local,local)
+  directions=(('left','right'),('back','forward'),('down','up'))
+  limits=(self.step_x_cm+self.ARRIVE_HORIZONTAL_MARGIN_CM,
+          self.step_y_cm+self.ARRIVE_HORIZONTAL_MARGIN_CM,self.altitude_margin_cm)
+  for axis in sorted(range(3),key=lambda axis: abs(errors[axis]),reverse=True):
+   delta=errors[axis]
+   lower,upper=self.flight_bounds[axis]
+   clearance=upper-local[axis] if delta>0 else local[axis]-lower
+   distance=min(max(self.ARRIVE_MIN_MOVE_CM,round(abs(delta))),
+                int(clearance),int(limits[axis]),32767)
+   # A minimum-sized pulse should still reduce the measured axis error.
+   if self.ARRIVE_MIN_MOVE_CM<=distance<2*abs(delta):
+    negative,positive=directions[axis]
+    return (positive if delta>0 else negative),distance
+  return None
+
+ def _move_to_waypoint(self,state):
+  row,col=divmod(state,self.grid_size)
+  target_local=(col*self.step_x_cm,row*self.step_y_cm,self.takeoff_cm)
+  target=self.targets[state]
+  started=time.monotonic()
+  deadline=started+self.arrive_timeout_sec
+  checked_start=False
+  confirmed=moves=0
+  after=started
+  while True:
+   frame=self._checked_frame(arrival_deadline=deadline,after=after,check_bounds=True)
+   if frame is None:
+    break
+   if not checked_start:
+    if np.linalg.norm(np.subtract(frame.loc,self.targets[self.state]))>self.arrive_tolerance_cm:
+     self._abort('position has drifted from the last confirmed waypoint')
+    checked_start=True
+   error=float(np.linalg.norm(np.subtract(frame.loc,target)))
+   print(f'[Arrive] loc {frame.loc} cm | target {target} cm | error {error:.1f} cm',flush=True)
+   after=frame.received_at
+   if error<=self.arrive_tolerance_cm:
+    confirmed+=1
+    if confirmed>=self.ARRIVE_CONFIRM_FRAMES:
+     self.state=state
+     print(f'Arrived at global {target} cm | error {error:.1f} cm',flush=True)
+     return
+   else:
+    confirmed=0
+    if moves>=self.ARRIVE_MAX_MOVES:
+     self._abort(f'arrival did not converge after {moves} moves at state {state}, target {target} cm')
+    correction=self._arrive_move(self.calibration.to_local(frame.loc),target_local) if state!=self.state else None
+    if correction is not None and time.monotonic()<deadline:
+     direction,distance=correction
+     moves+=1
+     print(f'[Arrive] move {moves}/{self.ARRIVE_MAX_MOVES}: {direction}({distance} cm)',flush=True)
+     getattr(self.st.send(),direction)(distance)
+     self._hold(distance/self.speed+self.ARRIVE_SETTLE_MARGIN_SEC,arrival_deadline=deadline)
+     after=time.monotonic()
+  self._abort(f'arrival timeout at state {state}, target {target} cm')
 
  def _wait_for_arrival(self,state,after,*,taking_off=False):
   target=self.targets[state]
@@ -199,22 +272,17 @@ class SerialDroneController(MockDroneController):
   self.initial_yaw=self._read_yaw()
 
  def move_grid(self,action):
-  if self.control_mode=='arrive' and not self.airborne:
-   self._abort('arrive movement requires a completed takeoff')
-  if self.min_battery_v is not None:
-   frame=self._checked_frame()
   if self.control_mode=='arrive':
-   self._check_bounds(frame)
-   if np.linalg.norm(np.subtract(frame.loc,self.targets[self.state]))>self.arrive_tolerance_cm:
-    self._abort('position has drifted from the last confirmed waypoint')
+   if not self.airborne:
+    self._abort('arrive movement requires a completed takeoff')
    target=self.state if action is None else destination(self.state,action,self.grid_size)
    moved=target!=self.state
-   if moved:
-    self.st.send().arrive(*self.targets[target])
-   self._wait_for_arrival(target,time.monotonic())
+   self._move_to_waypoint(target)
    if moved and self.yaw_correct and self.initial_yaw is not None:
     self._correct_yaw()
    return
+  if self.min_battery_v is not None:
+   self._checked_frame()
   moved=action is not None and destination(self.state,action,self.grid_size)!=self.state
   if moved:
    distance=self.step_x_cm if action in (0,2) else self.step_y_cm

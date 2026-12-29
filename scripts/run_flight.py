@@ -70,7 +70,7 @@ def main(argv=None):
                     from drone.simulated_serial import SimulatedSerial
 
                     def simulated_port(*_, **__):
-                        return SimulatedSerial(calibration.to_global((0, 0, 0)))
+                        return SimulatedSerial(calibration.translation, movement_rotation=calibration.rotation)
 
                     options['serial_factory'] = simulated_port
                     if min_battery_v is None:
