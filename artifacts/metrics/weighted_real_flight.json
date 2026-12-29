@@ -1,0 +1,70 @@
+{
+  "date_local": "2026-12-29",
+  "timezone": "Asia/Shanghai",
+  "grid_size": 8,
+  "mode": "weighted",
+  "backend": "real",
+  "control_mode": "arrive",
+  "calibration_file": "location_calibration.json",
+  "trajectory_figure": {
+    "path": "artifacts/figures/8x8_demo_weighted_real.png",
+    "alias": "artifacts/figures/8x8_demo_weighted.png",
+    "kind": "reconstruction_from_reported_grid_path",
+    "is_original_live_capture": false
+  },
+  "selected_video_run": {
+    "approximate_start_time_local": "16:59",
+    "after_commit": "9f1a04e",
+    "confirmed_options": {
+      "--step-x-cm": 62,
+      "--step-y-cm": 42,
+      "--arrive-tolerance-cm": 10,
+      "--yaw-correct": true
+    },
+    "complete_command": null,
+    "video_status": "on_participant_phone_not_exported",
+    "line_by_line_terminal_log_retained": false,
+    "waypoint_arrivals": null,
+    "path": [0, 1, 2, 3, 11, 12, 20, 28, 36, 44, 45, 53, 61, 62, 63],
+    "final_state": 63,
+    "steps": 14,
+    "cumulative_cost": 0.14,
+    "source": "Global XYZ",
+    "status": "GOAL",
+    "physical_landing_observation": {
+      "reference_cell": 63,
+      "direction": "below on the physical grid",
+      "approximate_offset_cm": 20
+    }
+  },
+  "logged_comparison_run": {
+    "start_time_local": "16:30",
+    "command": "python scripts/run_flight.py --backend real --port COM9 --map-size 8 --mode weighted --control-mode arrive --location-calibration location_calibration.json --step-x-cm 59 --step-y-cm 42 --takeoff-cm 80 --speed-cms 20 --arrive-tolerance-cm 14 --arrive-timeout-sec 25 --yaw-correct --min-battery-v 3.0 --save-gif artifacts/figures/8x8_demo_weighted_real.png",
+    "evidence": "structured transcription of supplied line-by-line terminal observations",
+    "preflight_battery_v": 4.0,
+    "takeoff_hover_arrival": {"xyz_cm": [0, 0, 81], "error_cm": 4.9},
+    "path": [0, 1, 2, 3, 11, 12, 20, 28, 36, 44, 45, 53, 61, 62, 63],
+    "final_state": 63,
+    "steps": 14,
+    "cumulative_cost": 0.14,
+    "source": "Global XYZ",
+    "status": "GOAL",
+    "waypoint_arrivals": [
+      {"step": 1, "move": "1/4", "error_cm": 1.4},
+      {"step": 2, "move": "1/4", "error_cm": 6.4},
+      {"step": 3, "move": "1/4", "error_cm": 1.7},
+      {"step": 4, "move": "1/4", "error_cm": 4.9},
+      {"step": 5, "move": "1/4", "error_cm": 1.4},
+      {"step": 6, "move": "1/4", "error_cm": 3.0},
+      {"step": 7, "move": "1/4", "error_cm": 2.2},
+      {"step": 8, "move": "1/4", "error_cm": 5.1},
+      {"step": 9, "move": "1/4", "error_cm": 4.4},
+      {"step": 10, "move": "1/4", "error_cm": 1.7},
+      {"step": 11, "move": "1/4", "error_cm": 4.7},
+      {"step": 12, "move": "1/4", "error_cm": 3.0},
+      {"step": 13, "move": "1/4", "error_cm": 5.1},
+      {"step": 14, "move": "1/4", "error_cm": 2.2, "xyz_cm": [413, 296, 82]}
+    ],
+    "physical_landing_observation": {"boundary_between_cells": [62, 63]}
+  }
+}

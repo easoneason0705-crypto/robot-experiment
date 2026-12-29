@@ -1,16 +1,38 @@
 # 无人机飞越冰湖交接清单
 
-提交前填写组员姓名和学号，并在第六节各贴一张「无人机实飞与电脑实时位置同框」截图。使用 [Word 报告](report/实验报告.docx) 提交，[Markdown 报告](report/实验报告.md) 可用于查阅、复制表格及核对图源。
+本页是 GitHub 材料索引及提交前缺项清单。现有 [Word 报告](report/实验报告.docx)、[Markdown 报告](report/实验报告.md) 和 `scripts/build_report_*.py` 本轮均未修改或重新生成。
 
 ## 图表与数据
 
 | 用途 | 文件或定位方式 |
 |---|---|
 | 4×4 / 8×8 仿真训练曲线、评估成功率、价值与策略 | [artifacts/figures/](artifacts/figures/) 下的 `[8x8_]<场景>_learning.png`、`[8x8_]<场景>_success.png`、`[8x8_]<场景>_<算法>_policy.png`。4×4 不加前缀，8×8 加 `8x8_`。场景为 `deterministic`、`stochastic`、`weighted`，算法为 `q_learning`、`sarsa`、`expected_sarsa`、`value_iteration` |
-| 4×4 Mock 轨迹 | [Deterministic PNG](artifacts/figures/demo_deterministic.png) · [GIF](artifacts/figures/demo_deterministic.gif) · [Stochastic PNG](artifacts/figures/demo_stochastic.png) · [GIF](artifacts/figures/demo_stochastic.gif) |
-| 8×8 Mock 轨迹 | [Deterministic PNG](artifacts/figures/demo_8x8_deterministic.png) · [GIF](artifacts/figures/demo_8x8_deterministic.gif) · [Stochastic PNG](artifacts/figures/demo_8x8_stochastic.png) · [GIF](artifacts/figures/demo_8x8_stochastic.gif) |
-| 8×8 实飞电脑端轨迹 | [Deterministic 14 步](artifacts/figures/8x8_demo_deterministic.png) · [Stochastic 18 步](artifacts/figures/8x8_demo_stochastic.png)。源为 Trajectory 网格推算，同框画面从实飞视频取图 |
-| 指标与标定 | [4×4 单种子](artifacts/metrics/summary.json) · [4×4 五评估种子](artifacts/metrics/multi_seed_summary.json) · [8×8 单种子](artifacts/metrics/8x8_summary.json) · [8×8 标签映射](tags_8x8.json) |
+| 4×4 Mock 轨迹 | [Deterministic PNG](artifacts/figures/demo_deterministic.png) · [GIF](artifacts/figures/demo_deterministic.gif) · [Stochastic PNG](artifacts/figures/demo_stochastic.png) · [GIF](artifacts/figures/demo_stochastic.gif) · [Weighted PNG](artifacts/figures/demo_weighted.png) · [GIF](artifacts/figures/demo_weighted.gif) |
+| 8×8 Mock 轨迹 | [Deterministic PNG](artifacts/figures/demo_8x8_deterministic.png) · [GIF](artifacts/figures/demo_8x8_deterministic.gif) · [Stochastic PNG](artifacts/figures/demo_8x8_stochastic.png) · [GIF](artifacts/figures/demo_8x8_stochastic.gif) · [Weighted PNG](artifacts/figures/demo_8x8_weighted.png) · [GIF](artifacts/figures/demo_8x8_weighted.gif) |
+| 8×8 实飞轨迹 | [Deterministic 14 步](artifacts/figures/8x8_demo_deterministic.png) · [Stochastic 18 步](artifacts/figures/8x8_demo_stochastic.png)：均为 Trajectory 网格推算、到达 63 号格。 [Weighted 14 步重绘](artifacts/figures/8x8_demo_weighted_real.png) · [同图别名](artifacts/figures/8x8_demo_weighted.png)：根据已记录的 Global XYZ 网格路径重绘，均为 GOAL，并非现场原始截屏或第三次实测 |
+| 指标与标定 | [4×4 单种子](artifacts/metrics/summary.json) · [4×4 五评估种子](artifacts/metrics/multi_seed_summary.json) · [8×8 单种子](artifacts/metrics/8x8_summary.json) · [加权闭环实飞记录](artifacts/metrics/weighted_real_flight.json) · [8×8 标签映射](tags_8x8.json) · [Global XYZ 坐标标定](location_calibration.json) |
+
+## 加权实飞证据（2026-12-29）
+
+- **16:59 左右，最终采用的视频版本**：在 `9f1a04e` 之后实飞，已知参数为 `--step-x-cm 62 --step-y-cm 42 --arrive-tolerance-cm 10 --yaw-correct`。14 步到达逻辑终点 63，`Global XYZ` / `GOAL` / 累计代价 `0.14`；物理落点在 63 号格下方约 20 cm。视频在手机；未保留逐行终端日志，不补写该次逐步误差或未经确认的其他命令参数。
+- **16:30，对照实测**：`--step-x-cm 59 --step-y-cm 42 --arrive-tolerance-cm 14`，逻辑轨迹与结果相同。归档记录包括完整运行命令、起飞前电压 4.0 V、悬停观测和 14 步各自的到达误差，均在 `move 1/4` 收敛；最后实测 `(413, 296, 82) cm`，物理落点在 62/63 格交界处。以上遥测仅属于 16:30，不用于说明 16:59 的误差。
+
+## GitHub 仓库清单
+
+| 类别 | 已归档内容 |
+|---|---|
+| 仿真、实机和显示代码 | [`agents/`](agents/)、[`envs/`](envs/)、[`drone/`](drone/)、[`viz/`](viz/)、[`sdk/`](sdk/)、[`scripts/`](scripts/)、[`tests/`](tests/)；实机运行使用仓库中的 `sdk/`，本地参考副本 `code/` 不纳入仓库 |
+| 实验产物 | [`artifacts/models/`](artifacts/models/)（两种尺寸 × 三模式 × 四算法）、[`artifacts/metrics/`](artifacts/metrics/)、[`artifacts/figures/`](artifacts/figures/) |
+| 报告与运行资料 | [`report/`](report/)、[`README.md`](README.md)、[`VALIDATION.md`](VALIDATION.md)、[`requirements.txt`](requirements.txt)、本交接清单，以及两份标定／映射 JSON |
+
+本地课程 PPT/PDF、教师示例视频、参考副本及运行缓存不入库；目录中的两份「示例视频」不是本组实飞证据。
+
+## 缺失与待提交
+
+- **课程必交视频**：仓库无本组 Deterministic 和 Stochastic 实飞视频，需确认并从手机导出，保留无人机飞行和电脑实时位置。两模式已有 Mock GIF/PNG；若教学方要求 MP4 或合并演示，可将 GIF 转成视频或录屏后与实飞片段合并。现有实飞图是 8×8；补充说明以 4×4 讲解 Stochastic，若验收要求严格限定 4×4，仓库暂无可核验的 4×4 实飞音视频证据。
+- **加分项视频**：从手机导出 16:59 Weighted 成片。16:59 逐行日志未留存，不能以 16:30 日志替代，也不能用重绘图替代现场录像。
+- **同框图与报告**：从两种必做模式的实飞视频各导出一张清晰同框图并贴入报告第六节；加权模式如要展示也应从 16:59 视频取同框图。两份报告待填写组员姓名和学号，并回填加权实飞的轨迹图、版本说明及对照遥测分析。
+- **可选 4×4 AprilTag 标定**：仓库只有 `tags_8x8.json`，没有 4×4 `tags.json`。仅在以 4×4 做 AprilTag 实飞定位时需要按现场重新采集，不能拿 8×8 的映射直接替代。
 
 ## 2026-12-29 实飞参数
 
@@ -25,7 +47,7 @@ python scripts/run_flight.py --backend real --map-size 8 --mode stochastic --alg
 
 ## 从 GitHub 复现
 
-使用 Python 3.12。仓库已包含训练产物，可直接跑测试、Mock 和报告构建。需要重新训练时，在评估前执行 `python scripts/train.py` 和 `python scripts/train.py --map-size 8`。
+使用 Python 3.12。仓库已包含训练产物，可直接跑测试和 Mock。需要重新训练时，在评估前执行 `python scripts/train.py` 和 `python scripts/train.py --map-size 8`。
 
 ```powershell
 git clone https://github.com/easoneason0705-crypto/robot-experiment.git
@@ -33,7 +55,7 @@ cd robot-experiment
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 python scripts/run_flight.py --backend mock --map-size 8 --mode stochastic --algo value_iteration --seed 454 --headless --save-gif artifacts/figures/demo_8x8_stochastic.gif
+python scripts/run_flight.py --backend mock --map-size 4 --mode weighted --headless --save-gif artifacts/figures/demo_weighted.gif
+python scripts/run_flight.py --backend mock --map-size 8 --mode weighted --headless --save-gif artifacts/figures/demo_8x8_weighted.gif
 python scripts/evaluate_multi_seed.py
-python scripts/build_report_markdown.py
-python scripts/build_report_docx.py
 ```
