@@ -73,7 +73,9 @@ class SerialTests(unittest.TestCase):
                 c = SerialDroneController(yaw_correct=True, yaw_sign=sign)
                 c.st = MagicMock()
                 read_base = c.st.thead_local_read.rdp.get_fh0c_base
-                read_base.side_effect = [SimpleNamespace(imu=(0, 0, yaw)) for yaw in (initial, current)]
+                read_base.side_effect = [
+                    SimpleNamespace(imu=(0, 0, yaw)) for yaw in (initial, current, initial)
+                ]
                 order = MagicMock()
                 order.attach_mock(sleep, 'sleep')
                 order.attach_mock(read_base, 'read_base')
@@ -81,31 +83,50 @@ class SerialTests(unittest.TestCase):
                 with patch('builtins.print') as log:
                     c.takeoff()
                     self.assertEqual(c.initial_yaw, initial)
-                    self.assertEqual(order.mock_calls[-2:], [call.sleep(5), call.read_base()])
+                    self.assertEqual(order.mock_calls, [
+                        call.command.vision_mode(3), call.sleep(.5),
+                        call.command.speed(30), call.sleep(.5), call.read_base(),
+                        call.command.takeoff(80), call.sleep(5), call.read_base(),
+                        call.command.rotate(expected), call.sleep(.8),
+                    ])
                     order.reset_mock()
                     c.move_grid(1)
                 self.assertEqual(order.mock_calls, [
                     call.command.forward(50), call.sleep(3), call.read_base(),
-                    call.command.rotate(expected), call.sleep(.8),
                 ])
                 self.assertIn(f'rotate({expected:+d}°)', log.call_args.args[0])
 
     @patch('drone.controller.time.sleep')
     def test_yaw_skips_disabled_missing_and_small_error(self, sleep):
-        cases = ((False, 0, 90), (True, None, 90), (True, 0, None),
-                 (True, 0, float('nan')), (True, 0, 4.9))
-        for enabled, initial, current in cases:
-            with self.subTest(enabled=enabled, initial=initial, current=current):
+        cases = ((False, 0, 90, 90), (True, None, None, 90), (True, 0, None, None),
+                 (True, 0, float('nan'), float('nan')), (True, 0, 4.9, 4.9))
+        for enabled, ground, hover, current in cases:
+            with self.subTest(enabled=enabled, ground=ground, hover=hover, current=current):
                 sleep.reset_mock()
                 c = SerialDroneController(yaw_correct=enabled)
                 c.st = MagicMock()
                 c.st.thead_local_read.rdp.get_fh0c_base.side_effect = [
-                    None if yaw is None else SimpleNamespace(imu=(0, 0, yaw)) for yaw in (initial, current)
+                    None if yaw is None else SimpleNamespace(imu=(0, 0, yaw))
+                    for yaw in (ground, hover, current)
                 ]
                 c.takeoff()
                 c.move_grid(1)
                 c.st.send.return_value.rotate.assert_not_called()
                 self.assertEqual(sleep.call_args_list[-1], call(3))
+
+    @patch('drone.controller.time.sleep')
+    def test_yaw_falls_back_to_hover_when_ground_yaw_is_unavailable(self, _sleep):
+        for ground in (None, SimpleNamespace(imu=(0, 0, float('nan')))):
+            with self.subTest(ground=ground):
+                c = SerialDroneController(yaw_correct=True)
+                c.st = MagicMock()
+                hover = SimpleNamespace(imu=(0, 0, 24))
+                c.st.thead_local_read.rdp.get_fh0c_base.side_effect = [ground, hover, hover]
+
+                c.takeoff()
+
+                self.assertEqual(c.initial_yaw, 24)
+                c.st.send.return_value.rotate.assert_not_called()
 
     @patch('drone.controller.time.sleep')
     def test_per_axis_distances_and_partial_fallback(self, sleep):

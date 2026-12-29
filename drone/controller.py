@@ -36,8 +36,8 @@ class SerialDroneController(MockDroneController):
  VISION_POLL_INTERVAL=.08
  VISION_POLLS=7
  VISION_CONFIRM_FRAMES=3
- TELEMETRY_MAX_AGE=3.0
- TELEMETRY_GRACE_SEC=.5
+ TELEMETRY_MAX_AGE=5.0
+ TELEMETRY_GRACE_SEC=1.0
  PREFLIGHT_TELEMETRY_WAIT_SEC=3.0
  CONTROL_POLL_INTERVAL=.1
  ARRIVE_CONFIRM_FRAMES=3
@@ -120,9 +120,9 @@ class SerialDroneController(MockDroneController):
    frame=parser.get_fh0c_base()
    now=time.monotonic()
    age=None if frame is None else now-frame.received_at
+   # Check the latest sample before timing out the wait for telemetry.
    if (age is not None and 0<=age<=self.TELEMETRY_MAX_AGE
-       and (arrival_deadline is None or now<arrival_deadline)
-       and (telemetry_deadline is None or frame.received_at<=telemetry_deadline)):
+       and (arrival_deadline is None or now<arrival_deadline)):
     if not isfinite(frame.vol) or frame.vol<=0:
      self._abort('invalid battery telemetry')
     if frame.vol<=self.min_battery_v:
@@ -265,11 +265,15 @@ class SerialDroneController(MockDroneController):
     self._check_bounds(frame,taking_off=True)
     if np.linalg.norm(self.calibration.to_local(frame.loc))>self.arrive_tolerance_cm:
      self._abort('preflight position does not match the calibrated ground start')
+  self.initial_yaw=self._read_yaw()
   self.airborne=True;self.st.send().takeoff(self.takeoff_cm)
   self._hold(max(5,self.settle_sec),taking_off=True)
   if self.control_mode=='arrive':
    self._wait_for_arrival(0,time.monotonic(),taking_off=True)
-  self.initial_yaw=self._read_yaw()
+  if self.initial_yaw is None:
+   self.initial_yaw=self._read_yaw()
+  if self.yaw_correct and self.initial_yaw is not None:
+   self._correct_yaw()
 
  def move_grid(self,action):
   if self.control_mode=='arrive':

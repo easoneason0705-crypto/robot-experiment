@@ -202,22 +202,23 @@ class ArriveTests(unittest.TestCase):
         self.command.land.assert_not_called()
         self.assertTrue(self.controller.airborne)
 
-    def test_arrival_recovers_after_1_2_second_telemetry_gap(self):
+    def test_arrival_recovers_after_four_second_telemetry_gap(self):
         self.controller.takeoff()
         self.controller.arrive_timeout_sec = 5.
         cached = self.frame()
+        resumes_at = cached.received_at + 4.2
 
         def forward(distance):
             self.update_location((10 - distance, -20, 85))
             self.parser.get_fh0c_base.side_effect = (
-                lambda: cached if self.now < cached.received_at + 1.2 else self.frame()
+                lambda: cached if self.now < resumes_at else self.frame()
             )
 
         self.command.forward.side_effect = forward
 
         self.controller.move_grid(1)
 
-        self.assertGreaterEqual(self.now - cached.received_at, 1.2)
+        self.assertGreaterEqual(self.now, resumes_at)
         self.assertEqual(self.controller.get_position(), (4, 'Global XYZ'))
         self.command.land.assert_not_called()
 
@@ -240,9 +241,24 @@ class ArriveTests(unittest.TestCase):
         self.assertEqual(self.controller.state, 4)
         self.command.land.assert_not_called()
 
-    def test_telemetry_outage_lands_at_end_of_grace_window(self):
+    def test_fresh_frame_at_delayed_final_poll_avoids_landing(self):
         self.controller.takeoff()
-        self.controller.arrive_timeout_sec = 5.
+        cached = self.frame()
+        telemetry_deadline = cached.received_at + 6.
+        self.advance(5.95)
+        self.parser.get_fh0c_base.side_effect = (
+            lambda: cached if self.now < telemetry_deadline else self.frame()
+        )
+
+        # A sleep can overshoot on Windows while the serial reader publishes a new frame.
+        with patch('drone.controller.time.sleep', side_effect=lambda delay: self.advance(delay + .02)):
+            self.assertEqual(self.controller.get_position(), (0, 'Global XYZ'))
+
+        self.assertGreater(self.now, telemetry_deadline)
+        self.command.land.assert_not_called()
+
+    def test_telemetry_outage_lands_at_end_of_six_second_window(self):
+        self.controller.takeoff()
         cached = self.frame()
         self.parser.get_fh0c_base.side_effect = lambda: cached
         landing_times = []
@@ -254,7 +270,7 @@ class ArriveTests(unittest.TestCase):
         self.command.land.assert_called_once()
         self.assertFalse(self.controller.airborne)
         self.assertEqual(self.controller.state, 0)
-        self.assertAlmostEqual(landing_times[0] - cached.received_at, 3.5)
+        self.assertAlmostEqual(landing_times[0] - cached.received_at, 6.)
 
     def test_stale_frame_wait_does_not_extend_arrival_deadline(self):
         self.controller.takeoff()
@@ -438,7 +454,7 @@ class WeightedFlightTests(unittest.TestCase):
                     result = fly(['--backend', 'mock', '--mode', 'weighted', '--control-mode', 'arrive',
                                   '--map-size', str(size), '--location-calibration', str(calibration),
                                   '--headless', '--save-gif', str(snapshot), '--settle-sec', '1',
-                                  '--step-x-cm', '45', '--step-y-cm', '60'])
+                                  '--step-x-cm', '45', '--step-y-cm', '60', '--yaw-correct'])
                     self.assertEqual(result, 0, stdout.getvalue())
                     self.assertTrue(snapshot.is_file())
                     output = stdout.getvalue()
@@ -447,4 +463,5 @@ class WeightedFlightTests(unittest.TestCase):
                     self.assertIn('Source: Global XYZ | Status: GOAL', output)
                     self.assertIn('bb 1d f3 00 05', output)
                     self.assertNotIn('bb 1d f3 00 09', output)
+                    self.assertNotIn('bb 1d f3 00 0a', output)
                     self.assertIn('bb 1d f3 00 fe', output)
