@@ -2,28 +2,34 @@
 import warnings
 import numpy as np
 MAP = ('SFFF','FHFH','FFFH','HFFG')
+MAP_8X8 = ('SFFFFFFF','FFFFFFFF','FFFHFFFF','FFFFFHFF',
+           'FFFHFFFF','FHHFFFHF','FHFFHFHF','FFFHFFFG')
+MAPS = {4: MAP, 8: MAP_8X8}
 DELTAS = ((0,-1),(1,0),(0,1),(-1,0))
-def destination(s,a):
- r,c=divmod(int(s),4);dr,dc=DELTAS[int(a)]
- return min(3,max(0,r+dr))*4+min(3,max(0,c+dc))
+def destination(s,a,grid_size=4):
+ row,col=divmod(int(s),grid_size);dr,dc=DELTAS[int(a)]
+ return min(grid_size-1,max(0,row+dr))*grid_size+min(grid_size-1,max(0,col+dc))
 class FrozenLakeEnv:
- def __init__(self,mode='deterministic',seed=0,costs=None):
+ def __init__(self,mode='deterministic',seed=0,costs=None,grid_size=4):
   if mode not in ('deterministic','stochastic','weighted'):raise ValueError(mode)
+  if grid_size not in MAPS:raise ValueError('unsupported grid size')
+  self.grid_size=grid_size;self.grid_map=MAPS[grid_size];self.tiles=''.join(self.grid_map)
+  self.goal=self.tiles.index('G')
   self.mode=mode;self.rng=np.random.default_rng(seed);self.costs={int(k):float(v) for k,v in (costs or {}).items()}
-  if any(k<0 or k>15 or v<0 or MAP[k//4][k%4]=='H' for k,v in self.costs.items()):raise ValueError('invalid safe-cell costs')
+  if any(k<0 or k>=len(self.tiles) or v<0 or self.tiles[k]=='H' for k,v in self.costs.items()):raise ValueError('invalid safe-cell costs')
   self.backend=None
   for name in ('gymnasium','gym'):
    try:
-    module=__import__(name);self.backend=module.make('FrozenLake-v1',desc=list(MAP),is_slippery=mode=='stochastic');break
+    module=__import__(name);self.backend=module.make('FrozenLake-v1',desc=list(self.grid_map),is_slippery=mode=='stochastic');break
    except ImportError:continue
   if self.backend is None:warnings.warn('gymnasium/gym absent: using NumPy FrozenLake fallback')
-  self.P={s:{a:self.transitions(s,a) for a in range(4)} for s in range(16)};self.reset(seed)
+  self.P={s:{a:self.transitions(s,a) for a in range(4)} for s in range(len(self.tiles))};self.reset(seed)
  def transitions(self,s,a):
-  if MAP[s//4][s%4] in 'HG':return [(1.,s,0.,True)]
+  if self.tiles[s] in 'HG':return [(1.,s,0.,True)]
   acts=((a-1)%4,a,(a+1)%4) if self.mode=='stochastic' else (a,)
   out=[]
   for b in acts:
-   n=destination(s,b);tile=MAP[n//4][n%4];reward=float(tile=='G')
+   n=destination(s,b,self.grid_size);tile=self.tiles[n];reward=float(tile=='G')
    if self.mode=='weighted':reward-=0.01+self.costs.get(n,0.)
    out.append((1/len(acts),n,reward,tile in 'HG'))
   return out
@@ -49,13 +55,16 @@ class FrozenLakeEnv:
   if self.backend is not None:self.backend.close()
 class BoundarySampler:
  """hold matches Gym; resample matches supplied physical demonstration."""
- def __init__(self,seed=0):self.rng=np.random.default_rng(seed);self.sync(0)
+ def __init__(self,seed=0,grid_size=4):
+  if grid_size not in MAPS:raise ValueError('unsupported grid size')
+  self.grid_size=grid_size;self.rng=np.random.default_rng(seed);self.sampled_action=None;self.sync(0)
  def sync(self,state):
-  self.state=int(state);r,c=divmod(self.state,4)
-  self.forward_steps=3-r;self.back_steps=r;self.right_steps=3-c;self.left_steps=c
+  if not 0<=int(state)<self.grid_size**2:raise ValueError('state outside grid')
+  self.state=int(state);row,col=divmod(self.state,self.grid_size)
+  self.forward_steps=self.grid_size-1-row;self.back_steps=row;self.right_steps=self.grid_size-1-col;self.left_steps=col
  def sample(self,intended,slippery=True,boundary='hold'):
   if boundary not in ('hold','resample'):raise ValueError(boundary)
   acts=[(intended-1)%4,intended,(intended+1)%4] if slippery else [intended]
-  if boundary=='resample':acts=[a for a in acts if destination(self.state,a)!=self.state] or [intended]
-  a=int(self.rng.choice(acts));n=destination(self.state,a);executed=a if n!=self.state else None
+  if boundary=='resample':acts=[a for a in acts if destination(self.state,a,self.grid_size)!=self.state] or [intended]
+  a=int(self.rng.choice(acts));self.sampled_action=a;n=destination(self.state,a,self.grid_size);executed=a if n!=self.state else None
   self.sync(n);return executed,n

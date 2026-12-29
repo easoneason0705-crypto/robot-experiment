@@ -6,7 +6,7 @@ import time
 import unittest
 from queue import Queue
 from types import SimpleNamespace
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, call
 
 from sdk.CommandConstructor import CommandConstructor
 from sdk.SerialThread import SerialThread
@@ -49,6 +49,7 @@ class SerialTests(unittest.TestCase):
                 ('left', (50,), 5, struct.pack('<Bh', 3, 50)),
                 ('right', (50,), 5, struct.pack('<Bh', 4, 50)),
                 ('land', (), 254, b'\0'),
+                ('rotate', (-6,), 10, struct.pack('<h', -6)),
             ]
             for i, (name, args, opcode, payload) in enumerate(commands):
                 getattr(c, name)(*args)
@@ -62,11 +63,81 @@ class SerialTests(unittest.TestCase):
         c.q_write = q
         return c
 
+    @patch('drone.controller.time.sleep')
+    def test_yaw_wraparound_direction_and_clamp(self, sleep):
+        cases = ((358, 4, 1, -6), (4, 358, 1, 6), (358, 4, -1, 6),
+                 (0, 90, 1, -25), (90, 0, 1, 25), (0, 5, 1, -5))
+        for initial, current, sign, expected in cases:
+            with self.subTest(initial=initial, current=current, sign=sign):
+                sleep.reset_mock()
+                c = SerialDroneController(yaw_correct=True, yaw_sign=sign)
+                c.st = MagicMock()
+                read_base = c.st.thead_local_read.rdp.get_fh0c_base
+                read_base.side_effect = [SimpleNamespace(imu=(0, 0, yaw)) for yaw in (initial, current)]
+                order = MagicMock()
+                order.attach_mock(sleep, 'sleep')
+                order.attach_mock(read_base, 'read_base')
+                order.attach_mock(c.st.send.return_value, 'command')
+                with patch('builtins.print') as log:
+                    c.takeoff()
+                    self.assertEqual(c.initial_yaw, initial)
+                    self.assertEqual(order.mock_calls[-2:], [call.sleep(5), call.read_base()])
+                    order.reset_mock()
+                    c.move_grid(1)
+                self.assertEqual(order.mock_calls, [
+                    call.command.forward(50), call.sleep(3), call.read_base(),
+                    call.command.rotate(expected), call.sleep(.8),
+                ])
+                self.assertIn(f'rotate({expected:+d}°)', log.call_args.args[0])
+
+    @patch('drone.controller.time.sleep')
+    def test_yaw_skips_disabled_missing_and_small_error(self, sleep):
+        cases = ((False, 0, 90), (True, None, 90), (True, 0, None),
+                 (True, 0, float('nan')), (True, 0, 4.9))
+        for enabled, initial, current in cases:
+            with self.subTest(enabled=enabled, initial=initial, current=current):
+                sleep.reset_mock()
+                c = SerialDroneController(yaw_correct=enabled)
+                c.st = MagicMock()
+                c.st.thead_local_read.rdp.get_fh0c_base.side_effect = [
+                    None if yaw is None else SimpleNamespace(imu=(0, 0, yaw)) for yaw in (initial, current)
+                ]
+                c.takeoff()
+                c.move_grid(1)
+                c.st.send.return_value.rotate.assert_not_called()
+                self.assertEqual(sleep.call_args_list[-1], call(3))
+
+    @patch('drone.controller.time.sleep')
+    def test_per_axis_distances_and_partial_fallback(self, sleep):
+        for step_x, step_y, expected_x, expected_y in ((42, 57, 42, 57), (42, None, 42, 51)):
+            with self.subTest(step_x=step_x, step_y=step_y):
+                c = SerialDroneController(step_cm=51, step_x_cm=step_x, step_y_cm=step_y)
+                c.st = MagicMock()
+                c.state = 5
+                for action in (0, 1, 2, 3):
+                    c.move_grid(action)
+                self.assertEqual(c.st.send.return_value.mock_calls, [
+                    call.left(expected_x), call.forward(expected_y), call.right(expected_x), call.back(expected_y),
+                ])
+                self.assertEqual(c.state, 5)
+
+    def test_cli_passes_yaw_and_per_axis_options(self):
+        from scripts.run_flight import main
+        args = ['run_flight.py', '--backend', 'real', '--headless', '--step-x-cm', '42',
+                '--step-y-cm', '57', '--yaw-correct', '--yaw-threshold', '6.5', '--yaw-sign', '-1']
+        with patch('drone.controller.SerialDroneController') as controller, \
+                patch('viz.realtime_viz.RealtimeViz'), patch.object(sys, 'argv', args):
+            controller.return_value.get_position.return_value = (15, 'Trajectory')
+            main()
+        options = controller.call_args.kwargs
+        self.assertEqual((options['step_x_cm'], options['step_y_cm']), (42, 57))
+        self.assertEqual((options['yaw_correct'], options['yaw_threshold_deg'], options['yaw_sign']), (True, 6.5, -1))
+
     def test_real_initialization_motion_and_vision(self):
         fake = FakeSerial()
-        pause = SimpleNamespace(sleep=lambda _: time.sleep(.22))
+        pause = SimpleNamespace(sleep=lambda seconds: time.sleep(.22) if seconds > .08 else None)
         with patch('sdk.SerialThread.serial.Serial', return_value=fake), patch('drone.controller.time', pause):
-            c = SerialDroneController(tag_map={7: 10})
+            c = SerialDroneController(tag_map={7: 8})
             try:
                 c.connect()
                 self.assertIsInstance(c.st, SerialThread)
@@ -77,8 +148,8 @@ class SerialTests(unittest.TestCase):
                 # Real parser accepts a complete valid vision uplink.
                 raw = b'\xaa\x0e\x0e' + struct.pack('<2BHBL2H', 0, 16, 7, 0, 0, 0, 0)
                 c.st.thead_local_read.rdp.push(raw + bytes((sum(raw) & 255,)))
-                self.assertEqual(c.get_position(), (10, 'AprilTag'))
-                self.assertEqual(c.get_position(), (10, 'Trajectory'))
+                self.assertEqual(c.get_position(), (8, 'AprilTag'))
+                self.assertEqual(c.get_position(), (8, 'Trajectory'))
             finally:
                 try:
                     c.land()

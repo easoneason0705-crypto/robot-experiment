@@ -1,0 +1,144 @@
+{
+  "seed": 42,
+  "training_episodes": 100000,
+  "gamma": 0.99,
+  "step_limit": 100,
+  "weighted_costs": {
+    "6": 0.08,
+    "10": 0.08
+  },
+  "results": {
+    "deterministic": {
+      "q_learning": {
+        "success_rate": 1.0,
+        "mean_success_steps": 14.0,
+        "mean_return": 1.0,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.0,
+        "convergence_episode": 78913
+      },
+      "sarsa": {
+        "success_rate": 1.0,
+        "mean_success_steps": 14.0,
+        "mean_return": 1.0,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.0,
+        "convergence_episode": 66296
+      },
+      "expected_sarsa": {
+        "success_rate": 1.0,
+        "mean_success_steps": 14.0,
+        "mean_return": 1.0,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.0,
+        "convergence_episode": 68015
+      },
+      "value_iteration": {
+        "success_rate": 1.0,
+        "mean_success_steps": 14.0,
+        "mean_return": 1.0,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.0,
+        "convergence_episode": null
+      },
+      "random": {
+        "success_rate": 0.002,
+        "mean_success_steps": 59.666666666666664,
+        "mean_return": 0.002,
+        "evaluation_episodes": 3000
+      }
+    },
+    "stochastic": {
+      "q_learning": {
+        "success_rate": 0.5793333333333334,
+        "mean_success_steps": 63.55696202531646,
+        "mean_return": 0.5793333333333334,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.052999999999999936,
+        "return_gap_to_vi": 0.052999999999999936,
+        "convergence_episode": null
+      },
+      "sarsa": {
+        "success_rate": 0.5753333333333334,
+        "mean_success_steps": 61.972769409038236,
+        "mean_return": 0.5753333333333334,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.05699999999999994,
+        "return_gap_to_vi": 0.05699999999999994,
+        "convergence_episode": null
+      },
+      "expected_sarsa": {
+        "success_rate": 0.5513333333333333,
+        "mean_success_steps": 63.96795646916566,
+        "mean_return": 0.5513333333333333,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.08099999999999996,
+        "return_gap_to_vi": 0.08099999999999996,
+        "convergence_episode": null
+      },
+      "value_iteration": {
+        "success_rate": 0.6323333333333333,
+        "mean_success_steps": 61.908276225619396,
+        "mean_return": 0.6323333333333333,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.0,
+        "convergence_episode": null
+      },
+      "random": {
+        "success_rate": 0.0006666666666666666,
+        "mean_success_steps": 54.5,
+        "mean_return": 0.0006666666666666666,
+        "evaluation_episodes": 3000
+      }
+    },
+    "weighted": {
+      "q_learning": {
+        "success_rate": 1.0,
+        "mean_success_steps": 14.0,
+        "mean_return": 0.86,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.0,
+        "convergence_episode": 76649
+      },
+      "sarsa": {
+        "success_rate": 1.0,
+        "mean_success_steps": 16.0,
+        "mean_return": 0.84,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.020000000000000018,
+        "convergence_episode": 76386
+      },
+      "expected_sarsa": {
+        "success_rate": 1.0,
+        "mean_success_steps": 14.0,
+        "mean_return": 0.86,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.0,
+        "convergence_episode": 76285
+      },
+      "value_iteration": {
+        "success_rate": 1.0,
+        "mean_success_steps": 14.0,
+        "mean_return": 0.86,
+        "evaluation_episodes": 3000,
+        "success_gap_to_vi": 0.0,
+        "return_gap_to_vi": 0.0,
+        "convergence_episode": null
+      },
+      "random": {
+        "success_rate": 0.002,
+        "mean_success_steps": 59.666666666666664,
+        "mean_return": -0.45500666666666684,
+        "evaluation_episodes": 3000
+      }
+    }
+  }
+}

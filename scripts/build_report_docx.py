@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 from docx import Document
-from docx.shared import Inches, Pt, RGBColor
+from docx.shared import Inches, Pt
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
@@ -13,6 +13,7 @@ def main():
     section = doc.sections[0]
     section.top_margin = section.bottom_margin = Inches(.8)
     section.left_margin = section.right_margin = Inches(.8)
+    content_width = section.page_width - section.left_margin - section.right_margin
     for name in ('Normal', 'Title', 'Heading 1', 'Heading 2', 'Caption'):
         style = doc.styles[name]
         style.font.name = 'Times New Roman'
@@ -23,13 +24,21 @@ def main():
     def table(rows):
         t = doc.add_table(rows=0, cols=len(rows[0]))
         t.style = 'Table Grid'
+        if len(rows[0]) == 6:
+            t.autofit = False
+            for column, fraction in zip(t.columns, (.17, .24, .13, .14, .14, .18)):
+                column.width = int(content_width * fraction)
         for i, row in enumerate(rows):
+            if len(row) != len(rows[0]):
+                raise ValueError(f'Table row has {len(row)} cells, expected {len(rows[0])}: {row}')
             cells = t.add_row().cells
             no_split = OxmlElement('w:cantSplit')
             t.rows[-1]._tr.get_or_add_trPr().append(no_split)
             for cell, value in zip(cells, row):
                 cell.text = value
                 for p in cell.paragraphs:
+                    if len(row) == 6:
+                        p.paragraph_format.space_after = Pt(3)
                     if i == 0:p.paragraph_format.keep_with_next = True
                     for run in p.runs:
                         run.font.size = Pt(9)
@@ -55,19 +64,31 @@ def main():
         match = re.fullmatch(r'!\[(.*?)\]\((.*?)\)', line)
         if match:
             caption, path = match.groups()
-            doc.add_picture(str((ROOT/'report'/path).resolve()), width=Inches(5.7))
+            picture = doc.add_picture(str((ROOT/'report'/path).resolve()), width=Inches(5.7))
+            picture._inline.docPr.set('descr', caption)
+            picture_paragraph = doc.paragraphs[-1]
+            picture_paragraph.alignment = 1
+            picture_paragraph.paragraph_format.keep_with_next = True
             doc.add_paragraph(caption, 'Caption')
         elif line.startswith('[截图框：'):
-            t = doc.add_table(rows=1, cols=1);t.style='Table Grid'
-            t.cell(0,0).text = line.strip('[]')+'\n\n\n\n请在此粘贴实机与电脑端同框照片'
+            t = doc.add_table(rows=1, cols=1)
+            t.style = 'Table Grid'
+            t.rows[0]._tr.get_or_add_trPr().append(OxmlElement('w:cantSplit'))
+            t.cell(0, 0).text = line.strip('[]') + '\n\n\n\n请在此粘贴实机与电脑端同框照片'
         elif line.startswith('# '):doc.add_paragraph(line[2:], 'Title')
         elif line.startswith('## '):doc.add_heading(line[3:], 1)
         elif line.startswith('### '):doc.add_heading(line[4:], 2)
         elif line.strip():
-            p = doc.add_paragraph(line)
+            p = doc.add_paragraph()
             if code:
                 p.paragraph_format.space_after=Pt(1)
-                for r in p.runs:r.font.name='Consolas';r.font.size=Pt(9)
+                run = p.add_run(line)
+                run.font.name = 'Consolas'
+                run.font.size = Pt(9)
+            else:
+                for index, segment in enumerate(re.split(r'\*\*(.*?)\*\*', line)):
+                    run = p.add_run(segment)
+                    run.bold = index % 2 == 1
         i += 1
     footer=section.footer.paragraphs[0];footer.alignment=1
     fld=OxmlElement('w:fldSimple');fld.set(qn('w:instr'),'PAGE');footer._p.append(fld)

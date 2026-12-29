@@ -15,6 +15,19 @@ weighted 默认确定性转移，每步代价0.01，格6、10额外代价0.08；
 
 动作0左、1前（地图行号增加）、2右、3后；起点左上。默认边界动作原地停留，与训练FrozenLake一致。`--boundary resample`复现说明文档拒绝越界后重采样的逻辑，会改变边界转移概率，训练成功率不适用于此模式。打滑仅采样一次，不重复交给slippery环境。
 
+## 8×8 地图
+
+不传 --map-size 时仍使用 4×4。8×8 按行编号，state = 8 × r + c，起点 0，终点 63。站在起点后方，r 向前增加，c 向右增加。以下命令分别用于训练、模拟和手持标定（仅启用视觉，端口按现场调整）：
+
+~~~
+python scripts/train.py --map-size 8
+python scripts/run_flight.py --map-size 8 --backend mock --mode deterministic --headless --save-gif artifacts/figures/demo_8x8_deterministic.gif
+python scripts/run_flight.py --map-size 8 --backend mock --mode stochastic --algo value_iteration --seed 454 --headless --save-gif artifacts/figures/demo_8x8_stochastic.gif
+python scripts/calibrate_tags.py --map-size 8 --port COM9
+~~~
+
+8×8 的三个时序差分算法每批并行采样最多 256 条轨迹，同步更新时取同一状态动作的平均 TD 误差。模型、训练图和指标使用 8x8_ 前缀，指标见 artifacts/metrics/8x8_summary.json。标定默认保存为 tags_8x8.json，可用 --output 改名。实飞前先核对场地、朝向和标签映射，实测命令见 [队友交接清单](TEAMS_HANDOVER.md)。
+
 ## 实机状态与标定
 
 已合入用户提供的完整运动SDK。实机命令：
@@ -22,18 +35,20 @@ weighted 默认确定性转移，每步代价0.01，格6、10额外代价0.08；
 python scripts/run_flight.py --backend real --port COM5 --takeoff-cm 80 --step-cm 50 --settle-sec 3 --speed-cms 30 --tag-map tags.json
 ```
 
-网格动作0=Left、1=Down/Forward、2=Right、3=Up/Back。地图起点为左上角，地图向下必须对应无人机机头向前，左右为机身左右；起飞后保持机头朝向，不进行偏航。默认单格边长50cm，起飞80cm，速度30cm/s，移动后稳定3秒；起飞至少等待5秒。速度限制1..30cm/s。
+网格动作0=Left、1=Down/Forward、2=Right、3=Up/Back。地图起点为左上角，地图向下必须对应无人机机头向前，左右为机身左右。默认单格边长50cm，起飞80cm，速度30cm/s，移动后稳定3秒；起飞至少等待5秒。速度限制1..30cm/s。
+
+默认不发送偏航指令。可用 `--yaw-correct` 开启航向微纠：起飞稳定后以 IMU 航向为基准，移动稳定后在误差达到 `--yaw-threshold`（默认 5°）时修正，每次最多 25°；缺少参考或当前航向时跳过。首次启用时先在空旷场地低速验证修正方向；若误差增大，降落后将 `--yaw-sign` 改为 `-1` 再验证。实测网格非正方形时，可分别设置 `--step-x-cm`（左右）与 `--step-y-cm`（前后），未设置的轴沿用 `--step-cm`。
 
 起飞前检查：
 
 - 确认COM端口、无人机电量、遥控接管与紧急降落可用。
 - 标定网格尺度、机头朝向和每个AprilTag到状态的映射；确认有效标志及新视觉报文。
-- 清空场地，确认完整4×4网格及边界留有空间，先完成低速单格往返实测。
+- 清空场地，确认所选尺寸的完整网格及边界留有空间，先完成低速单格往返实测。
 - 确认电脑可视化正常，先运行mock，人工核对动作方向再进行实飞。
 
-源码已通过Mock串口集成验证，尚未进行硬件实飞验证。原始资料留在本地，PDF/PPTX/MP4与code目录均不推送GitHub。
+源码已通过 Mock 串口集成验证。2026-12-29 在 COM9 完成 8×8 Deterministic 和 Stochastic 实飞演示，两次均到达终点，详细记录见报告第六节。
 
-tags.json格式为`{"0":0,"1":1,"15":15}`，须人工逐格读取实际tag_id并映射到0..15，不能默认标签号等于状态。有效标志flag & 0x10，已映射且新收到的视觉对象优先定位，否则按执行轨迹推算。缓存重复对象拒绝视为新观测；没有设备时间戳，仍需实机验证视觉延迟。起飞前vision_mode(3)，每步稳定后读取视觉；finally中降落再shutdown。低速参数通过完整SDK发送；真机未连接，不能宣称实飞已验证。
+4×4 的 tags.json 以标签号为键、0..15 的状态为值，8×8 的实测映射见 tags_8x8.json。控制器筛选 flag & 0x10 有效且已映射的新帧，并按曼哈顿距离确认校正，其他情况按执行轨迹推算。起飞前调用 vision_mode(3)，每步稳定后读取位置，最后尝试降落并关闭串口。
 
 ## 目录
 
@@ -43,4 +58,4 @@ GUI演示去掉`--headless`。模型、图表和指标均可重新生成，根�
 
 ## 完整实验报告
 
-报告位于 report/实验报告.md 与 report/实验报告.docx。五种子为固定训练策略的独立环境评估，非五次重训。依次运行 python scripts/evaluate_multi_seed.py、python scripts/build_report_markdown.py、python scripts/build_report_docx.py 可更新统计表和双版本报告。实机截图及实测表待实验室填写。
+报告位于 report/实验报告.md 与 report/实验报告.docx。五种子统计来自同一训练策略的五组独立环境评估。依次运行 python scripts/evaluate_multi_seed.py、python scripts/build_report_markdown.py、python scripts/build_report_docx.py 可更新统计表和双版本报告。实测表已回填，提交前填写组员信息并贴入两张同框截图。
