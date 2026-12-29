@@ -6,6 +6,14 @@ MAP_8X8 = ('SFFFFFFF','FFFFFFFF','FFFHFFFF','FFFFFHFF',
            'FFFHFFFF','FHHFFFHF','FHFFHFHF','FFFHFFFG')
 MAPS = {4: MAP, 8: MAP_8X8}
 DELTAS = ((0,-1),(1,0),(0,1),(-1,0))
+WEIGHTED_STEP_COST = .01
+WEIGHTED_CELL_COSTS = {6: .08, 10: .08}
+
+
+def weighted_entry_cost(state, costs):
+ return WEIGHTED_STEP_COST + costs.get(state, 0.)
+
+
 def destination(s,a,grid_size=4):
  row,col=divmod(int(s),grid_size);dr,dc=DELTAS[int(a)]
  return min(grid_size-1,max(0,row+dr))*grid_size+min(grid_size-1,max(0,col+dc))
@@ -16,7 +24,7 @@ class FrozenLakeEnv:
   self.grid_size=grid_size;self.grid_map=MAPS[grid_size];self.tiles=''.join(self.grid_map)
   self.goal=self.tiles.index('G')
   self.mode=mode;self.rng=np.random.default_rng(seed);self.costs={int(k):float(v) for k,v in (costs or {}).items()}
-  if any(k<0 or k>=len(self.tiles) or v<0 or self.tiles[k]=='H' for k,v in self.costs.items()):raise ValueError('invalid safe-cell costs')
+  if any(k<0 or k>=len(self.tiles) or not np.isfinite(v) or v<0 or self.tiles[k]=='H' for k,v in self.costs.items()):raise ValueError('invalid safe-cell costs')
   self.backend=None
   for name in ('gymnasium','gym'):
    try:
@@ -30,7 +38,7 @@ class FrozenLakeEnv:
   out=[]
   for b in acts:
    n=destination(s,b,self.grid_size);tile=self.tiles[n];reward=float(tile=='G')
-   if self.mode=='weighted':reward-=0.01+self.costs.get(n,0.)
+   if self.mode=='weighted':reward-=weighted_entry_cost(n,self.costs)
    out.append((1/len(acts),n,reward,tile in 'HG'))
   return out
  def reset(self,seed=None):
@@ -47,7 +55,7 @@ class FrozenLakeEnv:
    out=self.backend.step(int(a))
    if len(out)==5:n,r,t,tr,info=out;done=t or tr
    else:n,r,done,info=out
-   if self.mode=='weighted':r-=0.01+self.costs.get(int(n),0.)
+   if self.mode=='weighted':r-=weighted_entry_cost(int(n),self.costs)
   else:
    ts=self.P[self.state][int(a)];p,n,r,done=ts[int(self.rng.choice(len(ts)))];info={}
   self.state=int(n);return self.state,float(r),bool(done or self.steps>=100),info

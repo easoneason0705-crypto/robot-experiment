@@ -94,11 +94,13 @@ class SerialThreadCore:
     thead_local_write: ThreadLocal = None
     thead_local_read: ThreadLocal = None
 
-    def __init__(self, port: str):
+    def __init__(self, port: str, *, serial_factory=None):
         self.port = port
         self.q_write: Queue = Queue()
         self.q_read: Queue = Queue()
-        self.s = serial.Serial(port, baudrate=500000, timeout=0.01)
+        if serial_factory is None:
+            serial_factory = serial.Serial
+        self.s = serial_factory(port, baudrate=500000, timeout=0.01)
 
         self.thead_local_write = ThreadLocal()
         self.thead_local_write.q = self.q_write
@@ -139,8 +141,8 @@ class SerialThread(SerialThreadCore):
 
     ss: CommandConstructor = None
 
-    def __init__(self, port: str):
-        super().__init__(port)
+    def __init__(self, port: str, *, serial_factory=None):
+        super().__init__(port, serial_factory=serial_factory)
         self.ss = CommandConstructor(self.thead_local_write.q)
         print("ss", self.ss)
         pass

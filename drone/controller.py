@@ -1,7 +1,13 @@
 from abc import ABC,abstractmethod
 from math import isfinite
 import time
+import numpy as np
 from envs.frozen_lake_env import MAPS,destination
+
+
+class FlightAbort(RuntimeError):
+ """A flight interlock blocked takeoff or requested a landing."""
+
 class BaseDroneController(ABC):
  @abstractmethod
  def connect(self):pass
@@ -30,32 +36,169 @@ class SerialDroneController(MockDroneController):
  VISION_POLL_INTERVAL=.08
  VISION_POLLS=7
  VISION_CONFIRM_FRAMES=3
+ TELEMETRY_MAX_AGE=1.0
+ CONTROL_POLL_INTERVAL=.1
+ ARRIVE_CONFIRM_FRAMES=3
 
  def __init__(self,port='COM5',step_cm=50,settle_sec=3,speed_cms=30,takeoff_cm=80,tag_map=None,speed=None,grid_size=4,
               *,step_x_cm:int|None=None,step_y_cm:int|None=None,yaw_correct:bool=False,
-              yaw_threshold_deg:float=5.0,yaw_sign:int=1,**kwargs):
+              yaw_threshold_deg:float=5.0,yaw_sign:int=1,control_mode='relative',
+              calibration=None,arrive_tolerance_cm=8.0,arrive_timeout_sec=12.0,
+              min_battery_v=None,serial_factory=None,**kwargs):
   super().__init__(grid_size);self.port=port;self.step_cm=step_cm;self.settle_sec=settle_sec;self.speed=speed_cms if speed is None else speed;self.takeoff_cm=takeoff_cm;self.tag_map={int(k):int(v) for k,v in (tag_map or {}).items()};self.st=None;self.last_vision=None
   self.step_x_cm=step_cm if step_x_cm is None else step_x_cm
   self.step_y_cm=step_cm if step_y_cm is None else step_y_cm
   self.yaw_correct=yaw_correct;self.yaw_threshold_deg=yaw_threshold_deg;self.yaw_sign=yaw_sign;self.initial_yaw=None
   if (not all(1<=distance<=32767 for distance in (step_cm,self.step_x_cm,self.step_y_cm,takeoff_cm))
-      or settle_sec<1 or not 1<=self.speed<=30 or any(not 0<=v<grid_size**2 for v in self.tag_map.values())):
+      or not isfinite(settle_sec) or settle_sec<1 or not 1<=self.speed<=30
+      or any(not 0<=v<grid_size**2 for v in self.tag_map.values())):
    raise ValueError('invalid flight configuration')
   if not 0<=yaw_threshold_deg<=180 or yaw_sign not in (-1,1):raise ValueError('invalid yaw configuration')
+  if control_mode not in ('relative','arrive'):
+   raise ValueError('invalid control mode')
+  if min_battery_v is not None and (not isfinite(min_battery_v) or min_battery_v<=0):
+   raise ValueError('minimum battery voltage must be positive')
+  self.control_mode=control_mode
+  self.calibration=calibration
+  self.arrive_tolerance_cm=arrive_tolerance_cm
+  self.arrive_timeout_sec=arrive_timeout_sec
+  self.min_battery_v=min_battery_v
+  self.serial_factory=serial_factory
+  self.abort_reason=None
+  self.targets={}
+  if control_mode=='arrive':
+   self._configure_arrive()
+
+ def _configure_arrive(self):
+  if self.calibration is None or self.min_battery_v is None:
+   raise ValueError('arrive control requires location calibration and minimum battery voltage')
+  tolerance=self.arrive_tolerance_cm
+  if (not 1<=tolerance<min(self.step_x_cm,self.step_y_cm)/2
+      or not isfinite(self.arrive_timeout_sec) or self.arrive_timeout_sec<=0):
+   raise ValueError('invalid arrival tolerance or timeout')
+  if self.calibration.max_error_cm>tolerance/2:
+   raise ValueError('calibration residual exceeds half the arrival tolerance')
+  if self.calibration.rotation[2,2]<np.cos(np.deg2rad(5)):
+   raise ValueError('calibrated flight plane is tilted or local +Z does not point up')
+  self.altitude_margin_cm=max(15,2*tolerance)
+  if self.takeoff_cm<=self.altitude_margin_cm:
+   raise ValueError('takeoff height must exceed the permitted altitude deviation')
+  for state in range(self.grid_size**2):
+   row,col=divmod(state,self.grid_size)
+   target=self.calibration.to_global((col*self.step_x_cm,row*self.step_y_cm,self.takeoff_cm))
+   command=tuple(int(round(value)) for value in target)
+   if any(not -32768<=value<=32767 for value in command):
+    raise ValueError(f'global target for state {state} exceeds signed int16 range')
+   self.targets[state]=command
+
  def connect(self):
   from sdk.SerialThread import SerialThread
-  self.st=SerialThread(self.port);return self
+  self.st=SerialThread(self.port,serial_factory=self.serial_factory);return self
+
+ def _abort(self,reason):
+  self.abort_reason=reason
+  print(f'FLIGHT ABORT: {reason}',flush=True)
+  if self.airborne:
+   self.land()
+  raise FlightAbort(reason)
+
+ def _checked_frame(self,wait=False):
+  parser=self.st.thead_local_read.rdp
+  deadline=time.monotonic()+3 if wait else None
+  while True:
+   frame=parser.get_fh0c_base()
+   if frame is not None and 0<=time.monotonic()-frame.received_at<=self.TELEMETRY_MAX_AGE:
+    if not isfinite(frame.vol) or frame.vol<=0:
+     self._abort('invalid battery telemetry')
+    if frame.vol<=self.min_battery_v:
+     self._abort(f'low battery {frame.vol:.1f} V (limit {self.min_battery_v:g} V)')
+    return frame
+   if deadline is None or time.monotonic()>=deadline:
+    self._abort('missing or stale base telemetry')
+   time.sleep(self.CONTROL_POLL_INTERVAL)
+
+ def _check_bounds(self,frame,taking_off=False):
+  try:
+   x,y,z=self.calibration.to_local(frame.loc)
+  except ValueError:
+   self._abort('invalid global position telemetry')
+  lower_z=-self.arrive_tolerance_cm if taking_off else self.takeoff_cm-self.altitude_margin_cm
+  if (not -self.step_x_cm/2<=x<=(self.grid_size-.5)*self.step_x_cm
+      or not -self.step_y_cm/2<=y<=(self.grid_size-.5)*self.step_y_cm
+      or not lower_z<=z<=self.takeoff_cm+self.altitude_margin_cm):
+   self._abort(f'out of bounds at local ({x:.1f}, {y:.1f}, {z:.1f}) cm')
+
+ def _hold(self,seconds,*,taking_off=False):
+  if self.min_battery_v is None:
+   time.sleep(seconds)
+   return
+  deadline=time.monotonic()+seconds
+  while True:
+   frame=self._checked_frame()
+   if self.control_mode=='arrive':
+    self._check_bounds(frame,taking_off)
+   remaining=deadline-time.monotonic()
+   if remaining<=0:
+    return
+   time.sleep(min(remaining,self.CONTROL_POLL_INTERVAL))
+
+ def _wait_for_arrival(self,state,after,*,taking_off=False):
+  target=self.targets[state]
+  deadline=time.monotonic()+self.arrive_timeout_sec
+  previous=None
+  confirmed=0
+  while time.monotonic()<deadline:
+   frame=self._checked_frame()
+   self._check_bounds(frame,taking_off)
+   if frame is not previous and frame.received_at>after:
+    previous=frame
+    error=float(np.linalg.norm(np.subtract(frame.loc,target)))
+    confirmed=confirmed+1 if error<=self.arrive_tolerance_cm else 0
+    if confirmed>=self.ARRIVE_CONFIRM_FRAMES:
+     self.state=state
+     print(f'Arrived at global {target} cm | error {error:.1f} cm',flush=True)
+     return
+   time.sleep(self.CONTROL_POLL_INTERVAL)
+  self._abort(f'arrival timeout at state {state}, target {target} cm')
+
  def takeoff(self):
   self.st.send().vision_mode(3);time.sleep(.5);self.st.send().speed(self.speed);time.sleep(.5)
-  self.airborne=True;self.st.send().takeoff(self.takeoff_cm);time.sleep(max(5,self.settle_sec))
+  if self.min_battery_v is not None:
+   frame=self._checked_frame(wait=True)
+   print(f'Preflight battery: {frame.vol:.1f} V',flush=True)
+   if self.control_mode=='arrive':
+    self._check_bounds(frame,taking_off=True)
+    if np.linalg.norm(self.calibration.to_local(frame.loc))>self.arrive_tolerance_cm:
+     self._abort('preflight position does not match the calibrated ground start')
+  self.airborne=True;self.st.send().takeoff(self.takeoff_cm)
+  self._hold(max(5,self.settle_sec),taking_off=True)
+  if self.control_mode=='arrive':
+   self._wait_for_arrival(0,time.monotonic(),taking_off=True)
   self.initial_yaw=self._read_yaw()
+
  def move_grid(self,action):
+  if self.control_mode=='arrive' and not self.airborne:
+   self._abort('arrive movement requires a completed takeoff')
+  if self.min_battery_v is not None:
+   frame=self._checked_frame()
+  if self.control_mode=='arrive':
+   self._check_bounds(frame)
+   if np.linalg.norm(np.subtract(frame.loc,self.targets[self.state]))>self.arrive_tolerance_cm:
+    self._abort('position has drifted from the last confirmed waypoint')
+   target=self.state if action is None else destination(self.state,action,self.grid_size)
+   moved=target!=self.state
+   if moved:
+    self.st.send().arrive(*self.targets[target])
+   self._wait_for_arrival(target,time.monotonic())
+   if moved and self.yaw_correct and self.initial_yaw is not None:
+    self._correct_yaw()
+   return
   moved=action is not None and destination(self.state,action,self.grid_size)!=self.state
   if moved:
    distance=self.step_x_cm if action in (0,2) else self.step_y_cm
    getattr(self.st.send(),('left','forward','right','back')[action])(distance)
    super().move_grid(action)
-  time.sleep(self.settle_sec)
+  self._hold(self.settle_sec)
   if moved and self.yaw_correct and self.initial_yaw is not None:self._correct_yaw()
  def _read_yaw(self):
   base=self.st.thead_local_read.rdp.get_fh0c_base()
@@ -70,15 +213,20 @@ class SerialDroneController(MockDroneController):
   if degrees:
    self.st.send().rotate(degrees)
    print(f'[YawCorrect] err={error:+.1f}° -> rotate({degrees:+d}°)',flush=True)
-   time.sleep(.8)
+   self._hold(.8)
  def get_position(self):
+  if self.min_battery_v is not None and self.airborne:
+   frame=self._checked_frame()
+   if self.control_mode=='arrive':
+    self._check_bounds(frame)
+    return self.state,'Global XYZ'
   self.source='Trajectory'
   if not self.st or not self.tag_map:return self.state,self.source
   parser=self.st.thead_local_read.rdp
   row,col=divmod(self.state,self.grid_size)
   candidate_tag=None;consecutive=0
   for poll in range(self.VISION_POLLS):
-   if poll:time.sleep(self.VISION_POLL_INTERVAL)
+   if poll:self._hold(self.VISION_POLL_INTERVAL)
    vision=parser.get_vision()
    if vision is self.last_vision:continue
    self.last_vision=vision

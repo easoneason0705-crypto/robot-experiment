@@ -5,7 +5,7 @@ import matplotlib
 if __name__=='__main__':matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
-from envs.frozen_lake_env import FrozenLakeEnv,MAPS
+from envs.frozen_lake_env import FrozenLakeEnv,MAPS,WEIGHTED_CELL_COSTS
 from agents.q_learning import QLearning
 from agents.sarsa import SARSA
 from agents.expected_sarsa import ExpectedSARSA
@@ -29,7 +29,7 @@ def main():
  parser.add_argument('--map-size',type=int,choices=MAPS,default=4);args=parser.parse_args()
  size=args.map_size;prefix=artifact_prefix(size)
  for folder in ('models','metrics','figures'):(ROOT/'artifacts'/folder).mkdir(parents=True,exist_ok=True)
- summary={'seed':42,'training_episodes':args.episodes,'gamma':.99,'step_limit':100,'weighted_costs':{6:.08,10:.08},'results':{}}
+ summary={'seed':42,'training_episodes':args.episodes,'gamma':.99,'step_limit':100,'weighted_costs':WEIGHTED_CELL_COSTS,'results':{}}
  for mode in ('deterministic','stochastic','weighted'):
   env=FrozenLakeEnv(mode,42,costs=summary['weighted_costs'],grid_size=size);result={};fig,ax=plt.subplots()
   vi=ValueIteration(42);vi.train(env);opt=evaluate(env,vi)

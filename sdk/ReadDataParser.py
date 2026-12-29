@@ -3,8 +3,9 @@
 from queue import Queue
 from struct import Struct
 from typing import Optional, Tuple
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Lock
+from time import monotonic
 
 Header_Fh0cBase = b"\xAA\x1B\x01"
 Header_Fh0cVision = b"\xAA\x0E\x0E"
@@ -24,6 +25,7 @@ class Fh0cBase:
     loc: Tuple[int, ...]  # X、Y、Z，cm
     loc_err: Tuple[int, ...]  # 原始值
     order_count: int
+    received_at: float = field(default_factory=monotonic, compare=False, repr=False)
 
 
 @dataclass
