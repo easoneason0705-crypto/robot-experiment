@@ -135,6 +135,90 @@ class ArriveTests(unittest.TestCase):
         self.controller.move_grid(0)
         self.command.arrive.assert_not_called()
 
+    def test_takeoff_waits_for_new_frame_after_preflight_frame_expires(self):
+        ground_frame = self.frame()
+        ground_frame.received_at = 1.05 - self.controller.TELEMETRY_MAX_AGE
+        self.parser.get_fh0c_base.side_effect = (
+            lambda: ground_frame if self.now < 1.25 else self.frame()
+        )
+
+        def takeoff(height):
+            self.advance(.1)
+            self.update_location((10, -20, 5 + height))
+
+        self.command.takeoff.side_effect = takeoff
+        self.controller.takeoff()
+        self.command.takeoff.assert_called_once_with(80)
+        self.command.land.assert_not_called()
+        self.assertTrue(self.controller.airborne)
+
+    def test_arrival_recovers_after_1_2_second_telemetry_gap(self):
+        self.controller.takeoff()
+        self.controller.arrive_timeout_sec = 2.
+        cached = self.frame()
+        self.parser.get_fh0c_base.side_effect = (
+            lambda: cached if self.now < cached.received_at + 1.2 else self.frame()
+        )
+        self.command.arrive.side_effect = lambda *target: self.update_location(target)
+
+        self.controller.move_grid(1)
+
+        self.assertGreaterEqual(self.now - cached.received_at, 1.2)
+        self.assertEqual(self.controller.get_position(), (4, 'Global XYZ'))
+        self.command.land.assert_not_called()
+
+    def test_move_grid_waits_for_stale_telemetry_before_sending_command(self):
+        self.controller.takeoff()
+        cached = self.frame()
+        self.advance(self.controller.TELEMETRY_MAX_AGE + .05)
+        resumes_at = self.now + .15
+        self.parser.get_fh0c_base.side_effect = (
+            lambda: cached if self.now < resumes_at else self.frame()
+        )
+
+        def arrive(*target):
+            self.assertGreaterEqual(self.now, resumes_at)
+            self.update_location(target)
+
+        self.command.arrive.side_effect = arrive
+        self.controller.move_grid(1)
+        self.command.arrive.assert_called_once_with(-50, -20, 85)
+        self.assertEqual(self.controller.state, 4)
+        self.command.land.assert_not_called()
+
+    def test_telemetry_outage_lands_at_end_of_grace_window(self):
+        self.controller.takeoff()
+        self.controller.arrive_timeout_sec = 5.
+        cached = self.frame()
+        self.parser.get_fh0c_base.side_effect = lambda: cached
+        landing_times = []
+        self.command.land.side_effect = lambda: landing_times.append(self.now)
+
+        with self.assertRaisesRegex(FlightAbort, 'missing or stale base telemetry'):
+            self.controller.move_grid(1)
+
+        self.command.land.assert_called_once()
+        self.assertFalse(self.controller.airborne)
+        self.assertEqual(self.controller.state, 0)
+        self.assertAlmostEqual(landing_times[0] - cached.received_at, 3.5)
+
+    def test_stale_frame_wait_does_not_extend_arrival_deadline(self):
+        self.controller.takeoff()
+        self.controller.arrive_timeout_sec = .32
+        cached = self.frame()
+        cached.received_at -= self.controller.TELEMETRY_MAX_AGE - .1
+        self.parser.get_fh0c_base.side_effect = lambda: cached
+        start = self.now
+        landing_times = []
+        self.command.land.side_effect = lambda: landing_times.append(self.now)
+
+        with self.assertRaisesRegex(FlightAbort, 'arrival timeout'):
+            self.controller.move_grid(1)
+
+        self.command.land.assert_called_once()
+        self.assertEqual(self.controller.state, 0)
+        self.assertAlmostEqual(landing_times[0] - start, .32)
+
     def test_timeout_lands_and_does_not_claim_arrival(self):
         self.controller.takeoff()
         with self.assertRaisesRegex(FlightAbort, 'arrival timeout'):
@@ -181,7 +265,7 @@ class ArriveTests(unittest.TestCase):
         self.vol = 4.2
         self.parser.get_fh0c_base.side_effect = None
         self.parser.get_fh0c_base.return_value = self.frame()
-        self.advance(.5)
+        self.advance(self.controller.TELEMETRY_MAX_AGE)
         with self.assertRaisesRegex(FlightAbort, 'stale'):
             self.controller.takeoff()
         self.command.takeoff.assert_not_called()

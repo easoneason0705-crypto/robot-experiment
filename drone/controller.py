@@ -36,7 +36,9 @@ class SerialDroneController(MockDroneController):
  VISION_POLL_INTERVAL=.08
  VISION_POLLS=7
  VISION_CONFIRM_FRAMES=3
- TELEMETRY_MAX_AGE=1.0
+ TELEMETRY_MAX_AGE=3.0
+ TELEMETRY_GRACE_SEC=.5
+ PREFLIGHT_TELEMETRY_WAIT_SEC=3.0
  CONTROL_POLL_INTERVAL=.1
  ARRIVE_CONFIRM_FRAMES=3
 
@@ -102,20 +104,38 @@ class SerialDroneController(MockDroneController):
    self.land()
   raise FlightAbort(reason)
 
- def _checked_frame(self,wait=False):
+ def _checked_frame(self,*,preflight=False,arrival_deadline=None):
   parser=self.st.thead_local_read.rdp
-  deadline=time.monotonic()+3 if wait else None
+  telemetry_deadline=None
   while True:
    frame=parser.get_fh0c_base()
-   if frame is not None and 0<=time.monotonic()-frame.received_at<=self.TELEMETRY_MAX_AGE:
+   now=time.monotonic()
+   age=None if frame is None else now-frame.received_at
+   if (age is not None and 0<=age<=self.TELEMETRY_MAX_AGE
+       and (arrival_deadline is None or now<arrival_deadline)
+       and (telemetry_deadline is None or frame.received_at<=telemetry_deadline)):
     if not isfinite(frame.vol) or frame.vol<=0:
      self._abort('invalid battery telemetry')
     if frame.vol<=self.min_battery_v:
      self._abort(f'low battery {frame.vol:.1f} V (limit {self.min_battery_v:g} V)')
     return frame
-   if deadline is None or time.monotonic()>=deadline:
+   if telemetry_deadline is None:
+    if preflight:
+     telemetry_deadline=now+self.PREFLIGHT_TELEMETRY_WAIT_SEC
+    elif age is not None and age>=0:
+     # Measure the outage from the last packet, even after a delayed control tick.
+     telemetry_deadline=frame.received_at+self.TELEMETRY_MAX_AGE+self.TELEMETRY_GRACE_SEC
+    else:
+     telemetry_deadline=now+self.TELEMETRY_GRACE_SEC
+   if arrival_deadline is not None and arrival_deadline<telemetry_deadline:
+    if now>=arrival_deadline:
+     return None
+    deadline=arrival_deadline
+   else:
+    deadline=telemetry_deadline
+   if now>=deadline:
     self._abort('missing or stale base telemetry')
-   time.sleep(self.CONTROL_POLL_INTERVAL)
+   time.sleep(min(deadline-now,self.CONTROL_POLL_INTERVAL))
 
  def _check_bounds(self,frame,taking_off=False):
   try:
@@ -148,7 +168,9 @@ class SerialDroneController(MockDroneController):
   previous=None
   confirmed=0
   while time.monotonic()<deadline:
-   frame=self._checked_frame()
+   frame=self._checked_frame(arrival_deadline=deadline)
+   if frame is None:
+    break
    self._check_bounds(frame,taking_off)
    if frame is not previous and frame.received_at>after:
     previous=frame
@@ -158,13 +180,13 @@ class SerialDroneController(MockDroneController):
      self.state=state
      print(f'Arrived at global {target} cm | error {error:.1f} cm',flush=True)
      return
-   time.sleep(self.CONTROL_POLL_INTERVAL)
+   time.sleep(max(0,min(deadline-time.monotonic(),self.CONTROL_POLL_INTERVAL)))
   self._abort(f'arrival timeout at state {state}, target {target} cm')
 
  def takeoff(self):
   self.st.send().vision_mode(3);time.sleep(.5);self.st.send().speed(self.speed);time.sleep(.5)
   if self.min_battery_v is not None:
-   frame=self._checked_frame(wait=True)
+   frame=self._checked_frame(preflight=True)
    print(f'Preflight battery: {frame.vol:.1f} V',flush=True)
    if self.control_mode=='arrive':
     self._check_bounds(frame,taking_off=True)
