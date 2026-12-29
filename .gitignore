@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 *.tmp
 *.mp4
+!artifacts/videos/*.mp4
 *.pptx
 *.pdf
 code/
